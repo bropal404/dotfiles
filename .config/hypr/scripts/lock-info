@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""One line of pango text for the lock screen.   lock-info event|media|battery|owner
+Anyone looking at the locked screen can read these.
+  ~/.config/lock-owner   one line shown as the owner's contact. Personal: keep it out of git."""
+import glob, html, json, os, shutil, subprocess, sys, time
+from datetime import datetime
+from pathlib import Path
+
+
+def short(text, limit=48):
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def event():
+    """today's running or next timed event, from the cache `agenda` keeps"""
+    cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "dune/agenda.json"
+    now = time.time() * 1000
+    today = datetime.now().strftime("%Y-%m-%d")
+    ahead = [e for e in json.loads(cache.read_text())["events"]
+             if not e["allDay"] and e["end"] > now and today in e["days"]]
+    if not ahead:
+        return "nothing more today"
+    e = min(ahead, key=lambda e: e["start"])
+    hhmm = lambda ms: datetime.fromtimestamp(ms / 1000).strftime("%H:%M")  # noqa: E731
+    when = f"now · until {hhmm(e['end'])}" if e["start"] <= now else f"next · {hhmm(e['start'])}"
+    return f"{when}   {short(e['title'])}"
+
+
+def media():
+    ctl = shutil.which("playerctl") or str(Path.home() / ".local/bin/playerctl")
+    out = subprocess.run([ctl, "metadata", "--format", "{{status}}\t{{title}}\t{{artist}}"],
+                         capture_output=True, text=True, timeout=2).stdout.rstrip("\n").split("\t")
+    if len(out) != 3 or out[0] != "Playing" or not out[1]:
+        return ""
+    return "♪  " + short(" · ".join(p for p in out[1:] if p), 56)
+
+
+def battery():
+    for bat in sorted(glob.glob("/sys/class/power_supply/BAT*")):
+        level = Path(bat, "capacity").read_text().strip()
+        charging = Path(bat, "status").read_text().strip() == "Charging"
+        return ("charging · " if charging else "") + level + "%"
+    return ""
+
+
+def owner():
+    return short((Path.home() / ".config/lock-owner").read_text(), 72)
+
+
+try:
+    print(html.escape({"event": event, "media": media, "battery": battery, "owner": owner}[sys.argv[1]]()))
+except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
+    print("")

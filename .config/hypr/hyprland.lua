@@ -551,6 +551,8 @@ hl.layer_rule({ name = "qs-oracle-blur", match = { namespace = "^qs-oracle$" }, 
 hl.layer_rule({ name = "qs-console-blur", match = { namespace = "^qs-console$" }, blur = true, ignore_alpha = 0, no_anim = true })
 hl.layer_rule({ name = "qs-dispatches-blur", match = { namespace = "^qs-dispatches$" }, blur = true, ignore_alpha = 0, no_anim = true })
 hl.layer_rule({ name = "qs-almanac-blur", match = { namespace = "^qs-almanac$" }, blur = true, ignore_alpha = 0, no_anim = true })
+-- the clock popup animates itself; a compositor slide would show it sinking behind the almanac
+hl.layer_rule({ name = "qs-centre-noanim", match = { namespace = "^qs-centre$" }, no_anim = true })
 -- opaque bodies, no blur (their graphs redraw every second); they animate themselves
 hl.layer_rule({ name = "qs-instruments-noanim", match = { namespace = "^qs-(observatory|cartograph)$" }, no_anim = true })
 hl.layer_rule({ name = "qs-osd-blur", match = { namespace = "^qs-osd$" }, blur = true, ignore_alpha = 0 })

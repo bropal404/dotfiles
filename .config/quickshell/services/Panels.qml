@@ -17,6 +17,14 @@ Singleton {
     property var alive: []
     property var screens: ({})
     property var bars: ({})             // screen name → bar window (for focus grabs)
+    property string previous: ""        // what was showing before the latest open()
+    property var frames: ({})           // name → panel window, while it exists
+
+    // console and dispatches share a corner, so switching between them morphs one into the other
+    function siblings(a, b) {
+        const corner = ["console", "dispatches"];
+        return a !== b && corner.includes(a) && corner.includes(b) && screens[a] === screens[b];
+    }
 
     function focusedScreen() { return Hyprland.focusedMonitor?.name ?? Quickshell.screens[0]?.name ?? ""; }
     function screenFor(name) {
@@ -40,6 +48,7 @@ Singleton {
 
     function open(name, pg) {
         const scr = focusedScreen();
+        previous = current;
         page = pg ?? "";
         if (alive.includes(name) && screens[name] !== scr) {
             // still alive on another monitor: drop it instantly, recreate on this one

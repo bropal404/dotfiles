@@ -140,9 +140,9 @@ Singleton {
     readonly property int radiusM: 0
     readonly property int radiusS: 0
 
-    // Motion costs power, so it only runs on AC. On battery every duration is 0:
-    // panels still open and change instantly, nothing animates, nothing loops.
-    readonly property bool motion: !PowerMode.saving
+    // Motion runs on AC and on battery. Choosing Saver turns it off: every duration is 0,
+    // panels open and change instantly, nothing animates, nothing loops.
+    readonly property bool motion: PowerMode.override !== "saver"
     readonly property int durShort: motion ? 200 : 0
     readonly property int durMedium: motion ? 420 : 0
     readonly property int durLong: motion ? 700 : 0

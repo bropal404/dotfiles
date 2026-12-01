@@ -7,6 +7,8 @@ import qs.services
 // Shared chrome + lifecycle for every panel.
 //   opening : slides and fades in from `edge` (the side the panel is attached to), or, with
 //             `morphFrom` set, grows from that size at the bottom centre (closing into the bar)
+//   swapping: between siblings (see Panels) the new panel grows or shrinks from the old one's
+//             size, pinned at `origin`, while the old one fades away underneath
 //   open    : focus grab active (click outside closes), Esc closes, keyboard per `keys`
 //   closing : grab off, keyboard off, input mask empty (clicks fall through), slide back out,
 //             then Panels.release() destroys the window. Re-toggling while closing reverses.
@@ -24,22 +26,30 @@ PanelWindow {
     property real shutter: 0                    // open progress: 0 closed … 1 open
     readonly property Item body: inner
     property size morphFrom: Qt.size(0, 0)
-    readonly property bool morph: morphFrom.width > 0
+    property string origin: "centre"            // centre | right
+    readonly property bool morph: morphFrom.width > 0 || (swapping && !leaving)
+    readonly property bool pinned: morph || swapping   // content keeps its own size inside the window
     property bool leaving: false
+    property bool swapping: false               // this opening started from a sibling's size
+    property size swapSize: Qt.size(0, 0)
+    property real fade: 1                       // drops to 0 when a sibling takes over
+    readonly property size outlineSize: Qt.size(outline.width, outline.height)
     function between(a, b) { return a + (b - a) * shutter; }
 
     screen: Panels.screenFor(name)
     color: "transparent"
     exclusiveZone: 0
-    implicitWidth: Math.max(1, inner.implicitWidth)
-    implicitHeight: Math.max(1, inner.implicitHeight)
+    // room for the content, and for a larger sibling's outline to shrink from
+    implicitWidth: Math.max(1, inner.implicitWidth, swapSize.width)
+    implicitHeight: Math.max(1, inner.implicitHeight, swapSize.height)
 
     WlrLayershell.namespace: "qs-" + name
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: !want ? WlrKeyboardFocus.None
         : exclusiveKeys ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
     mask: want ? fullMask : noMask
-    Region { id: fullMask; item: clipper }
+    // only the visible outline takes clicks
+    Region { id: fullMask; x: scope.x + outline.x; y: scope.y + outline.y; width: outline.width; height: outline.height }
     Region { id: noMask }
 
     HyprlandFocusGrab {
@@ -49,12 +59,27 @@ PanelWindow {
     }
 
     // ── lifecycle ──
-    Component.onCompleted: if (want) openAnim.restart()
+    Component.onCompleted: { Panels.frames[name] = frame; if (want) appear(); }
+    Component.onDestruction: if (Panels.frames[name] === frame) delete Panels.frames[name]
     onWantChanged: {
         leaving = !want;
-        if (want) { closeAnim.stop(); openAnim.restart(); }
+        if (want) appear();
         else if (!Theme.motion) { shutter = 0; Panels.release(name); }
+        else if (Panels.siblings(name, Panels.current)) { openAnim.stop(); handOver.restart(); }
         else { openAnim.stop(); closeAnim.restart(); }
+    }
+    function appear() {
+        const old = Panels.siblings(Panels.previous, name) ? Panels.frames[Panels.previous] : null;
+        closeAnim.stop(); handOver.stop();
+        fade = 1;
+        swapping = !!old && Theme.motion;
+        swapSize = swapping ? old.outlineSize : Qt.size(0, 0);
+        if (swapping) shutter = 0;
+        openAnim.restart();
+    }
+    NumberAnimation {
+        id: handOver; target: frame; property: "fade"; to: 0; duration: 160
+        onFinished: Panels.release(frame.name)
     }
     NumberAnimation {
         id: openAnim; target: frame; property: "shutter"; to: 1
@@ -75,10 +100,13 @@ PanelWindow {
 
         FocusScope {
             id: scope
-            width: parent.width; height: parent.height
-            opacity: frame.morph ? 1 : Math.min(1, frame.shutter * 1.6)
-            x: frame.edge === "right" ? frame.travel : frame.edge === "left" ? -frame.travel : 0
-            y: frame.edge === "bottom" ? frame.travel : frame.edge === "top" ? -frame.travel : 0
+            // after a morph the window may be larger than the content: keep it at the bottom `origin`
+            width: frame.pinned ? inner.implicitWidth : parent.width
+            height: frame.pinned ? inner.implicitHeight : parent.height
+            opacity: frame.fade * (frame.morph ? 1 : Math.min(1, frame.shutter * 1.6))
+            x: (frame.origin === "right" ? parent.width - width : (parent.width - width) / 2)
+                + (frame.edge === "right" ? frame.travel : frame.edge === "left" ? -frame.travel : 0)
+            y: parent.height - height + (frame.edge === "bottom" ? frame.travel : frame.edge === "top" ? -frame.travel : 0)
             focus: true
             Keys.onEscapePressed: Panels.close(frame.name)
 
@@ -86,15 +114,16 @@ PanelWindow {
             Item {
                 id: outline
                 clip: frame.morph
-                width: frame.morph ? frame.between(frame.leaving ? 360 : frame.morphFrom.width, scope.width) : scope.width
-                height: frame.morph ? frame.between(frame.leaving ? 0 : frame.morphFrom.height, scope.height) : scope.height
-                x: (scope.width - width) / 2
+                readonly property size start: frame.leaving ? Qt.size(360, 0) : frame.swapping ? frame.swapSize : frame.morphFrom
+                width: !frame.morph ? scope.width : frame.between(start.width, scope.width)
+                height: !frame.morph ? scope.height : frame.between(start.height, scope.height)
+                x: frame.origin === "right" ? scope.width - width : (scope.width - width) / 2
                 y: scope.height - height
 
                 Rectangle {
                     visible: frame.chrome
                     anchors.fill: parent
-                    opacity: frame.morph ? Math.min(1, frame.shutter * 4) : 1
+                    opacity: frame.morph && !frame.swapping ? Math.min(1, frame.shutter * 4) : 1
                     color: frame.opaque ? Theme.night : frame.bodyColor
                     border.width: 1
                     border.color: Theme.rule

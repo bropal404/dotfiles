@@ -2,11 +2,10 @@ import Quickshell
 import Quickshell.Wayland
 import QtQuick
 import qs.services
-import qs.ui
 
-// Power menu (Super+X): every action is press-and-hold. The key's charge rule fills as you hold;
+// Power menu (Super+X): every action is press-and-hold. A spice bar fills as you hold;
 // let go early and it drains away. Longer holds for heavier actions.
-//   mouse: hold the button      keyboard: hold the underlined letter
+//   mouse: hold the button      keyboard: hold the letter shown, Esc closes
 PanelWindow {
     id: menu
     required property var modelData
@@ -25,10 +24,10 @@ PanelWindow {
     // hold = milliseconds to hold before the action fires
     readonly property var actions: [
         { key: Qt.Key_L, letter: "L", label: "Lock",      icon: "lock",     hold: 400,  cmd: [home + "/.config/hypr/scripts/lock"] },
-        { key: Qt.Key_U, letter: "U", label: "Sleep",     icon: "dnd",      hold: 800,  cmd: ["systemctl", "suspend"] },
-        { key: Qt.Key_E, letter: "E", label: "Depart",    icon: "exit",     hold: 1200, cmd: ["hyprctl", "dispatch", "hl.dsp.exit()"] },
-        { key: Qt.Key_R, letter: "R", label: "Rebirth",   icon: "cycle",    hold: 1800, cmd: ["systemctl", "reboot"] },
-        { key: Qt.Key_S, letter: "S", label: "Shut down", icon: "power",    hold: 2200, cmd: ["systemctl", "poweroff"] }
+        { key: Qt.Key_U, letter: "U", label: "Sleep",     icon: "suspend",  hold: 800,  cmd: ["systemctl", "suspend"] },
+        { key: Qt.Key_E, letter: "E", label: "Depart",    icon: "logout",   hold: 1200, cmd: ["hyprctl", "dispatch", "hl.dsp.exit()"] },
+        { key: Qt.Key_R, letter: "R", label: "Rebirth",   icon: "reboot",   hold: 1800, cmd: ["systemctl", "reboot"] },
+        { key: Qt.Key_S, letter: "S", label: "Shut down", icon: "shutdown", hold: 2200, cmd: ["systemctl", "poweroff"] }
     ]
 
     property int heldIndex: -1
@@ -82,23 +81,33 @@ PanelWindow {
         Rectangle {
             id: veil
             anchors.fill: parent
-            color: Theme.night
-            opacity: menu.visible ? 0.93 : 0
+            color: "#0d0b0a"
+            opacity: menu.visible ? 0.9 : 0
             Behavior on opacity { enabled: Theme.motion; NumberAnimation { duration: Theme.durMedium; easing.type: Easing.OutCubic } }
             MouseArea { anchors.fill: parent; onClicked: menu.close() }
         }
-        Label {
-            anchors { horizontalCenter: parent.horizontalCenter; bottom: row.top; bottomMargin: 48 }
-            role: "title"; color: Theme.limestone; font.letterSpacing: 8
+
+        // title + hint
+        Text {
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: row.top; bottomMargin: 56 }
             text: "Hold to confirm"
+            font.capitalization: Font.AllUppercase
+            font.family: Theme.displayFont
+            font.pixelSize: 11
+            font.letterSpacing: 8
+            color: Theme.alpha(Theme.sand, 0.5)
+            opacity: veil.opacity > 0.5 ? 1 : 0
+            Behavior on opacity { enabled: Theme.motion; NumberAnimation { duration: Theme.durMedium } }
         }
-        Rectangle { anchors { horizontalCenter: parent.horizontalCenter; top: row.bottom; topMargin: 34 } width: row.width; height: 1; color: Theme.rule }
-        Label { anchors { horizontalCenter: parent.horizontalCenter; top: row.bottom; topMargin: 46 } role: "tag"; text: "esc to stand down" }
 
         Row {
             id: row
             anchors.centerIn: parent
-            spacing: 14
+            spacing: 0
+            opacity: menu.visible ? 1 : 0
+            transform: Translate { y: menu.visible ? 0 : 14; Behavior on y { enabled: Theme.motion; NumberAnimation { duration: Theme.durMedium; easing.type: Easing.OutExpo } } }
+            Behavior on opacity { enabled: Theme.motion; NumberAnimation { duration: Theme.durMedium } }
+
             Repeater {
                 id: rep
                 model: menu.actions
@@ -106,8 +115,8 @@ PanelWindow {
                     id: btn
                     required property var modelData
                     required property int index
-                    width: 164
-                    height: 214
+                    width: 190
+                    height: 240
                     property real progress: 0
                     readonly property bool holding: anim.running || mouse.pressed
                     readonly property bool hot: mouse.containsMouse || menu.heldIndex === index
@@ -124,34 +133,61 @@ PanelWindow {
                         onFinished: { if (btn.progress >= 1) menu.fire(btn.index); } }
                     NumberAnimation { id: drain; target: btn; property: "progress"; easing.type: Easing.OutCubic }
 
-                    readonly property color tint: index === 4 ? Theme.alarm : Theme.amber
+                    // idle underline
+                    Rectangle {
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 18 }
+                        height: 1
+                        color: Theme.alpha(Theme.sand, btn.hot ? 0.35 : 0.12)
+                        Behavior on color { enabled: Theme.motion; ColorAnimation { duration: Theme.durMedium } }
+                    }
+                    // hold fill — a spice line sweeping left→right along the underline…
+                    Rectangle {
+                        anchors { left: parent.left; bottom: parent.bottom; leftMargin: 18; bottomMargin: 0 }
+                        width: (parent.width - 36) * btn.progress
+                        height: 2
+                        color: Theme.spice
+                    }
+                    // …and a warm glow rising behind the icon
+                    Rectangle {
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 18 }
+                        height: (parent.height - 36) * btn.progress
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: "transparent" }
+                            GradientStop { position: 1.0; color: Theme.alpha(Theme.spice, 0.28) }
+                        }
+                    }
 
-                    Chamfer {
-                        anchors.fill: parent; cut: 12
-                        fill: btn.hot || btn.holding ? Theme.graphite : Theme.slate
-                        stroke: btn.hot || btn.holding ? Theme.alpha(btn.tint, 0.7) : Theme.rule
-                    }
-                    Registration { anchors.fill: parent; anchors.margins: 7 }
-                    Sign {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: 44 + (mouse.pressed ? 2 : 0)
-                        kind: btn.modelData.icon; size: 52; weight: 0.8
-                        color: btn.hot || btn.holding ? Theme.ivory : Theme.limestone
-                        accent: btn.tint
-                    }
-                    Label { anchors.horizontalCenter: parent.horizontalCenter; y: 124; role: "title"; color: btn.hot || btn.holding ? Theme.ivory : Theme.limestone; text: btn.modelData.label }
-                    Label {
-                        anchors.horizontalCenter: parent.horizontalCenter; y: 148; role: "tag"
-                        color: btn.progress > 0.02 ? btn.tint : Theme.dust
-                        text: btn.progress > 0.02 ? Math.max(0, btn.modelData.hold * (1 - btn.progress) / 1000).toFixed(1) + " s"
-                            : "hold " + btn.modelData.letter + " · " + (btn.modelData.hold / 1000).toFixed(1) + " s"
-                    }
-                    // charge rule: twenty cells fill as you hold
-                    Row {
-                        anchors.horizontalCenter: parent.horizontalCenter; y: 180; spacing: 2
-                        Repeater {
-                            model: 20
-                            Rectangle { required property int index; width: 4; height: 14; color: index < Math.round(btn.progress * 20) ? btn.tint : Theme.rule }
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 26
+                        Image {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 56; height: 56
+                            sourceSize: Qt.size(112, 112)
+                            source: "file://" + menu.home + "/.config/wlogout/icons/" + btn.modelData.icon + ".svg"
+                            opacity: btn.hot || btn.holding ? 1 : 0.55
+                            scale: 1 + btn.progress * 0.12
+                            Behavior on opacity { enabled: Theme.motion; NumberAnimation { duration: Theme.durMedium } }
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: btn.modelData.label
+                            font.capitalization: Font.AllUppercase
+                            font.family: Theme.displayFont
+                            font.pixelSize: 12
+                            font.weight: Font.Light
+                            font.letterSpacing: 6
+                            color: btn.hot || btn.holding ? Theme.flare : Theme.alpha(Theme.sand, 0.55)
+                            Behavior on color { enabled: Theme.motion; ColorAnimation { duration: Theme.durMedium } }
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: btn.progress > 0.02 ? (Math.max(0, btn.modelData.hold * (1 - btn.progress) / 1000)).toFixed(1) + " s"
+                                                       : "hold  " + btn.modelData.letter
+                            font.family: Theme.displayFont
+                            font.pixelSize: 9
+                            font.letterSpacing: 4
+                            color: btn.progress > 0.02 ? Theme.spice : Theme.alpha(Theme.sand, 0.3)
                         }
                     }
 

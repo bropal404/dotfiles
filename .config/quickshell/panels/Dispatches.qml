@@ -10,6 +10,7 @@ PanelFrame {
     edge: "bottom"
     anchors { right: true; bottom: true }
     margins { right: Theme.gap; bottom: Theme.gap }
+    origin: "right"                               // where the morph between the two is pinned
     readonly property real maxHeight: (screen?.height ?? 900) - Theme.barHeight - 2 * Theme.gap
 
     readonly property var apps: {

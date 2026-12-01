@@ -12,6 +12,7 @@ PanelFrame {
     edge: "bottom"
     anchors { right: true; bottom: true }
     margins { right: Theme.gap; bottom: Theme.gap }
+    origin: "right"                               // where the morph between the two is pinned
 
     property string page: Panels.page
     Connections { target: Panels; function onPageChanged() { win.page = Panels.page; } }
