@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Live system telemetry for the Observatory: one JSON line per interval until killed.
+Everything comes from /proc and /sys; no subprocesses. Only runs while a panel is open.
+usage: sysmon [--interval SECONDS]"""
+import glob, json, os, sys, time
+
+INTERVAL = 3.0
+if "--interval" in sys.argv:
+    INTERVAL = max(0.5, float(sys.argv[sys.argv.index("--interval") + 1]))
+PAGE = os.sysconf("SC_PAGE_SIZE")
+UID, ME = os.getuid(), os.getpid()
+PSS_EVERY = 5     # walking page tables is the expensive part: only for the top apps, now and then
+
+
+def read(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return default
+
+
+def num(path, default=None):
+    try:
+        return int(read(path).strip())
+    except ValueError:
+        return default
+
+
+# hwmon numbers change between boots: look chips up by name, once
+CHIPS = {read(d + "/name").strip(): d for d in glob.glob("/sys/class/hwmon/hwmon*")}
+SENSORS = [("CPU", "k10temp"), ("CPU", "coretemp"), ("GPU", "amdgpu"), ("SSD", "nvme"),
+           ("BOARD", "acpitz"), ("WIFI", "mt7921_phy0"), ("WIFI", "iwlwifi_1")]
+GPU = next((os.path.dirname(p) for p in glob.glob("/sys/class/drm/card*/device/gpu_busy_percent")), None)
+BAT = next(iter(sorted(glob.glob("/sys/class/power_supply/BAT*"))), None)
+
+
+def thermals():
+    out = []
+    for label, chip in SENSORS:
+        v = num(CHIPS.get(chip, "/none") + "/temp1_input")
+        if v is not None:
+            out.append({"label": label, "temp": round(v / 1000)})
+    return out
+
+
+def fan():
+    vals = [v for f in glob.glob(CHIPS.get("hp", "/none") + "/fan*_input") if (v := num(f)) is not None]
+    return max(vals) if vals else None
+
+
+def cpu_times():
+    """[(total, idle)] for the aggregate line followed by each core"""
+    out = []
+    for line in read("/proc/stat").splitlines():
+        if not line.startswith("cpu"):
+            break
+        n = [int(x) for x in line.split()[1:9]]
+        out.append((sum(n), n[3] + n[4]))
+    return out
+
+
+def busy(old, new):
+    ticks = new[0] - old[0]
+    return round(100 * (1 - (new[1] - old[1]) / ticks), 1) if ticks > 0 else 0
+
+
+def freqs():
+    vals = [v for f in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq") if (v := num(f))]
+    return (round(sum(vals) / len(vals) / 1000), round(max(vals) / 1000)) if vals else (None, None)
+
+
+def memory():
+    m = {l.split(":")[0]: int(l.split()[1]) * 1024 for l in read("/proc/meminfo").splitlines() if l}
+    return {"total": m["MemTotal"], "available": m["MemAvailable"], "free": m["MemFree"],
+            "buffers": m.get("Buffers", 0), "cached": m.get("Cached", 0) + m.get("SReclaimable", 0),
+            "swapTotal": m.get("SwapTotal", 0), "swapUsed": m.get("SwapTotal", 0) - m.get("SwapFree", 0)}
+
+
+def mounts():
+    out, seen = [], set()
+    for line in read("/proc/mounts").splitlines():
+        dev, path = line.split()[:2]
+        if not dev.startswith("/dev/") or dev.startswith("/dev/loop") or dev in seen:
+            continue
+        seen.add(dev)      # first mount of each device (btrfs subvolumes share one)
+        try:
+            s = os.statvfs(path.replace("\\040", " "))
+        except OSError:
+            continue
+        if s.f_blocks == 0:
+            continue
+        out.append({"path": path, "dev": os.path.basename(dev), "total": s.f_blocks * s.f_frsize,
+                    "used": (s.f_blocks - s.f_bfree) * s.f_frsize, "free": s.f_bavail * s.f_frsize})
+    return out[:4]
+
+
+def net_bytes():
+    rx = tx = 0
+    for dev in glob.glob("/sys/class/net/*"):
+        if os.path.exists(dev + "/device"):   # physical links only, so VPN traffic isn't counted twice
+            rx += num(dev + "/statistics/rx_bytes", 0)
+            tx += num(dev + "/statistics/tx_bytes", 0)
+    return rx, tx
+
+
+def default_iface():
+    for line in read("/proc/net/route").splitlines()[1:]:
+        f = line.split()
+        if len(f) > 1 and f[1] == "00000000":
+            return f[0]
+    return ""
+
+
+def gpu():
+    if not GPU:
+        return None
+    clock = next((l.split()[1] for l in read(GPU + "/pp_dpm_sclk").splitlines() if l.rstrip().endswith("*")), "")
+    return {"busy": num(GPU + "/gpu_busy_percent", 0), "clock": clock,
+            "vramUsed": num(GPU + "/mem_info_vram_used"), "vramTotal": num(GPU + "/mem_info_vram_total"),
+            "gttUsed": num(GPU + "/mem_info_gtt_used"), "gttTotal": num(GPU + "/mem_info_gtt_total")}
+
+
+def battery():
+    if not BAT:
+        return None
+    u = dict(l.split("=", 1) for l in read(BAT + "/uevent").splitlines() if "=" in l)
+    g = lambda k: int(u["POWER_SUPPLY_" + k]) if ("POWER_SUPPLY_" + k) in u else None
+    volt = g("VOLTAGE_NOW")
+    power = g("POWER_NOW")
+    if power is None and volt and g("CURRENT_NOW") is not None:
+        power = g("CURRENT_NOW") * volt / 1e6
+    energy = lambda e, c: g(e) if g(e) is not None else (g(c) * volt / 1e6 if g(c) is not None and volt else None)
+    now, full, design = energy("ENERGY_NOW", "CHARGE_NOW"), energy("ENERGY_FULL", "CHARGE_FULL"), \
+        energy("ENERGY_FULL_DESIGN", "CHARGE_FULL_DESIGN")
+    return {"status": u.get("POWER_SUPPLY_STATUS", ""), "capacity": g("CAPACITY"),
+            "watts": abs(power) / 1e6 if power is not None else None,
+            "energy": now / 1e6 if now is not None else None, "full": full / 1e6 if full else None,
+            "design": design / 1e6 if design else None, "cycles": g("CYCLE_COUNT")}
+
+
+def processes():
+    """pid -> (app name, cpu ticks, resident bytes) for this user's processes"""
+    out = {}
+    for d in os.scandir("/proc"):
+        if not d.name.isdigit() or int(d.name) == ME:
+            continue
+        try:
+            if d.stat().st_uid != UID:
+                continue
+            with open(f"/proc/{d.name}/stat") as f:
+                s = f.read()
+        except OSError:
+            continue
+        name = s[s.index("(") + 1:s.rindex(")")]
+        f = s[s.rindex(")") + 2:].split()
+        if len(name) >= 15:   # comm is truncated: use the executable's name
+            try:
+                name = os.path.basename(os.readlink(f"/proc/{d.name}/exe")).removesuffix(" (deleted)")
+            except OSError:
+                pass
+        out[int(d.name)] = (name, int(f[11]) + int(f[12]), int(f[21]) * PAGE)
+    return out
+
+
+def pss(pid):
+    for line in read(f"/proc/{pid}/smaps_rollup").splitlines():
+        if line.startswith("Pss:"):
+            return int(line.split()[1]) * 1024
+    return 0
+
+
+def top_apps(old, new, ticks, mem_total, cache, measure, count=6):
+    apps = {}
+    for pid, (name, t, rss) in new.items():
+        a = apps.setdefault(name, {"name": name, "ticks": 0, "rss": 0, "pids": []})
+        a["ticks"] += max(0, t - old[pid][1]) if pid in old else 0
+        a["rss"] += rss
+        a["pids"].append(pid)
+    cpu = lambda a: 100 * a["ticks"] / ticks if ticks else 0  # share of the whole machine
+    top = sorted(apps.values(), key=lambda a: cpu(a) + 100 * a["rss"] / mem_total, reverse=True)[:count]
+    for a in top:
+        if measure or a["name"] not in cache:
+            cache[a["name"]] = sum(pss(p) for p in a["pids"])
+    return [{"name": a["name"], "cpu": round(cpu(a), 1), "mem": cache[a["name"]], "pids": a["pids"]} for a in top]
+
+
+def main():
+    times = cpu_times()
+    net, procs, then = net_bytes(), processes(), time.monotonic()
+    start_net, cache, n = net, {}, 0
+    wait = 0.5   # first reading quickly
+    while True:
+        time.sleep(wait)
+        wait = INTERVAL
+        t2 = cpu_times()
+        n2, p2, now = net_bytes(), processes(), time.monotonic()
+        ticks, dt = t2[0][0] - times[0][0], now - then
+        mem = memory()
+        avg, peak = freqs()
+        print(json.dumps({
+            "cpu": busy(times[0], t2[0]), "cores": [busy(a, b) for a, b in zip(times[1:], t2[1:])],
+            "freq": avg, "freqMax": peak,
+            "load": [float(x) for x in read("/proc/loadavg").split()[:3]],
+            "uptime": float(read("/proc/uptime", "0").split()[0]),
+            "mem": mem, "mounts": mounts(),
+            "thermals": thermals(), "fan": fan(), "gpu": gpu(), "battery": battery(),
+            "iface": default_iface(),
+            "down": max(0, n2[0] - net[0]) / dt, "up": max(0, n2[1] - net[1]) / dt,
+            "sessionDown": max(0, n2[0] - start_net[0]), "sessionUp": max(0, n2[1] - start_net[1]),
+            "apps": top_apps(procs, p2, ticks, mem["total"], cache, n % PSS_EVERY == 0),
+        }), flush=True)
+        times, net, procs, then, n = t2, n2, p2, now, n + 1
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (BrokenPipeError, KeyboardInterrupt):
+        sys.exit(0)

@@ -1,23 +1,44 @@
 #!/usr/bin/env bash
 # Usage: screenshot area|full|edit
-# Needs: grim slurp wl-clipboard (+ satty or swappy for "edit")
-dir="$HOME/Pictures/Screenshots/$(date +%F)"
-mkdir -p "$dir"
-file="$dir/$(date +%H-%M-%S).png"
+# Needs: grim slurp wl-clipboard libnotify (+ satty or swappy for "edit")
+# area/full copy to the clipboard and keep a temporary file (gone at logout); the notification
+# offers to save it to disk or park it on the drop shelf.
+day="$(date +%F)"
+name="$(date +%H-%M-%S).png"
+dir="$HOME/Pictures/Screenshots/$day"
 
+if [ "$1" = edit ]; then
+  region="$(slurp)" || exit 0
+  mkdir -p "$dir"
+  if command -v satty >/dev/null; then
+    grim -g "$region" - | satty --filename - --output-filename "$dir/$name" --copy-command wl-copy
+  else
+    grim -g "$region" - | swappy -f - -o "$dir/$name"
+  fi
+  exit 0
+fi
+
+tmp="${XDG_RUNTIME_DIR:?}/qs-screenshots/$day"
+mkdir -p -m 700 "$tmp" || exit 1
+file="$tmp/$name"
 case "$1" in
-  full)  grim "$file" ;;
-  edit)
-    region="$(slurp)" || exit 0
-    if command -v satty >/dev/null; then
-      grim -g "$region" - | satty --filename - --output-filename "$file" --copy-command wl-copy
-    else
-      grim -g "$region" - | swappy -f - -o "$file"
-    fi
-    exit 0 ;;
-  *)     region="$(slurp)" || exit 0; grim -g "$region" "$file" ;;
+  full) grim "$file" || exit 1 ;;
+  *)    region="$(slurp)" || exit 0; grim -g "$region" "$file" || exit 1 ;;
 esac
 
 wl-copy -t image/png < "$file"
 "$HOME/.config/hypr/scripts/sfx" shift &
-notify-send -a Arrakis -i "$file" "Screenshot saved" "$file (copied to clipboard)"
+
+toast="$HOME/.config/hypr/scripts/toast"
+# notify-send waits until a button is pressed or the notification is dismissed
+(
+  choice="$(notify-send -a Arrakis -i "$file" -A disk="Save to disk" -A shelf="Save to shelf" \
+    "Screenshot copied" "Not saved yet")"
+  case "$choice" in
+    disk)
+      if mkdir -p "$dir" && cp -- "$file" "$dir/$name"; then "$toast" "Screenshot saved" "$dir/$name"
+      else "$toast" "Could not save screenshot"; fi ;;
+    shelf)
+      qs ipc call shelf add "$file" >/dev/null 2>&1 || "$toast" "Could not add to shelf" ;;
+  esac
+) >/dev/null 2>&1 &

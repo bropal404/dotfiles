@@ -1,18 +1,62 @@
 #!/bin/sh
-# Caffeine = keep the screen awake: stops hypridle (dim / lock / suspend) until switched off.
-#   caffeine [toggle]   flip it, with a toast
-#   caffeine status     prints "on" (awake forced) or "off" (hypridle running)
-T=$(dirname "$0")/toast
-on() { ! pgrep -x hypridle >/dev/null; }
+# Caffeine = keep the screen awake for a while. Holds a systemd *idle* inhibitor, which hypridle honours
+# (no dim / lock / suspend). hypridle keeps running, so a manual suspend still locks first.
+#   caffeine [toggle]       off -> on for 1 hour, on -> off
+#   caffeine on [MIN|inf]   (re)start with a timer in minutes, default 60
+#   caffeine off
+#   caffeine status         "off", or "on <end: unix time | inf> <chosen minutes | inf>"
+SELF=$(readlink -f "$0")
+T=$(dirname "$SELF")/toast
+STATE=${XDG_RUNTIME_DIR:-/tmp}/caffeine
+
+running() {   # sets $pid (process group leader), $end and $dur
+    read -r pid end dur 2>/dev/null <"$STATE" || return 1
+    tr '\0' ' ' 2>/dev/null <"/proc/$pid/cmdline" | grep -q 'caffeine _run'
+}
+stop() { running && kill -- "-$pid" 2>/dev/null; rm -f "$STATE"; }
+# fresh hypridle = idle countdowns start again from now
+rearm() {
+    pkill -x hypridle
+    while pgrep -x hypridle >/dev/null; do sleep 0.1; done
+    setsid -f hypridle >/dev/null 2>&1
+}
+pretty() {
+    case $1 in
+        inf) echo "until turned off" ;;
+        60) echo "for 1 hour" ;;
+        *) if [ $(($1 % 60)) -eq 0 ]; then echo "for $(($1 / 60)) hours"; else echo "for $1 min"; fi ;;
+    esac
+}
+start() {
+    min=${1:-60}
+    case $min in
+        inf) until=inf ;;
+        ''|*[!0-9]*|0) echo "caffeine: bad duration '$min'" >&2; exit 1 ;;
+        *) until=$(($(date +%s) + min * 60)) ;;
+    esac
+    stop
+    pgrep -x hypridle >/dev/null || setsid -f hypridle >/dev/null 2>&1
+    setsid -f "$SELF" _run "$until" "$min" >/dev/null 2>&1
+    "$T" "Caffeine" "On · $(pretty "$min")" "󰅶"
+}
+off() { stop; rearm; "$T" "Caffeine" "Off · auto-lock on" "󰛊"; }
+
 case "${1:-toggle}" in
-    status) on && echo on || echo off ;;
-    toggle)
-        if on; then
-            setsid hypridle >/dev/null 2>&1 &
-            "$T" "Caffeine" "Off · auto-lock on" "󰛊"
+    status) if running; then echo "on $end $dur"; else echo off; fi ;;
+    on) start "$2" ;;
+    off) off ;;
+    toggle) if running; then off; else start; fi ;;
+    _run)   # internal: lives as long as the inhibitor
+        echo "$$ $2 $3" >"$STATE"
+        # wall-clock check, so time spent suspended counts against the timer
+        if systemd-inhibit --what=idle --who=Caffeine --why="Keep screen awake" sh -c '
+                [ "$1" = inf ] && exec sleep infinity
+                while [ "$(date +%s)" -lt "$1" ]; do sleep 5; done' _ "$2"; then
+            rm -f "$STATE"; rearm
+            "$T" "Caffeine" "Timer ended · auto-lock on" "󰛊"
         else
-            pkill -x hypridle
-            "$T" "Caffeine" "On · screen stays awake" "󰅶"
+            rm -f "$STATE"
+            "$T" "Caffeine" "Couldn't keep the screen awake" "󰛊"
         fi ;;
-    *) echo "usage: caffeine [toggle|status]" >&2; exit 1 ;;
+    *) echo "usage: caffeine [toggle | on [MIN|inf] | off | status]" >&2; exit 1 ;;
 esac

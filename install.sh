@@ -61,7 +61,7 @@ PACKAGES=(
   kitty dolphin rofi                                            # apps used by binds
   brightnessctl playerctl wireplumber pipewire libnotify        # media / brightness / notify-send / pw-play
   grim slurp swappy wl-clipboard                                # screenshots
-  ddcutil python                                                # external brightness / generators
+  ddcutil python python-dateutil                                # external brightness / generators / calendar
   ttf-ibmplex-mono-nerd                                         # kitty font (BlexMono Nerd Font); name may differ on your distro
 )
 

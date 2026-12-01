@@ -4,12 +4,17 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import QtQuick
+import qs.services
+import qs.bar
+import qs.ui
+import qs.panels
+import qs.overlays
 
 ShellRoot {
     Variants {
         id: bars
         model: Quickshell.screens
-        Bar {}
+        MeridianBar {}
     }
 
     // drifting sand behind windows
@@ -85,11 +90,29 @@ ShellRoot {
         target: "osd"
         function volume(): void { _show("volume"); }
         function brightness(): void { Brightness.refresh(); _show("brightness"); }
+        function mic(): void { _show("mic"); }
         function _show(kind: string): void {
             const mon = Hyprland.focusedMonitor?.name;
             for (const o of osds.instances)
                 if (o.screen.name === mon) o.show(kind);
         }
+    }
+
+    // centre space: grows out of the bar above the clock
+    Variants {
+        model: Quickshell.screens
+        CentreSpace {}
+    }
+    // `qs ipc call centre toggle`
+    IpcHandler {
+        target: "centre"
+        function toggle(): void { Island.toggle(); }
+    }
+
+    // drop shelf: `qs ipc call shelf add /path/to/file`
+    IpcHandler {
+        target: "shelf"
+        function add(path: string): void { Shelf.addPath(path); }
     }
 
     // window dock for floating-only workspaces (SUPER+SPACE)
@@ -115,23 +138,38 @@ ShellRoot {
         function post(icon: string, title: string, body: string): void { Toast.show(icon, title, body); }
     }
 
-    // `qs ipc call startmenu toggle` opens the app launcher on the focused monitor
+    // ── panels: one instance each, created on the focused monitor, destroyed after closing ──
+    PanelHost { name: "console"; Console {} }
+    PanelHost { name: "dispatches"; Dispatches {} }
+    PanelHost { name: "observatory"; Observatory {} }
+    PanelHost { name: "almanac"; Almanac {} }
+    PanelHost { name: "oracle"; Oracle {} }
+    PanelHost { name: "cartograph"; Cartograph {} }
+    // `qs ipc call panels toggle <oracle|console|dispatches|almanac|observatory|cartograph>`
+    // `qs ipc call panels open oracle "=2^10"` opens with a query
     IpcHandler {
-        target: "startmenu"
-        function toggle(): void {
-            const name = Hyprland.focusedMonitor?.name;
-            for (const b of bars.instances)
-                if (b.screen.name === name) b.toggleMenu();
-        }
+        target: "panels"
+        function toggle(name: string): void { Panels.toggle(name); }
+        function open(name: string, page: string): void { Panels.open(name, page); }
+        function close(): void { Panels.close(); }
+    }
+    IpcHandler {
+        target: "startmenu"          // Super key
+        function toggle(): void { Panels.toggle("oracle"); }
+    }
+    IpcHandler {
+        target: "clipboard"
+        function toggle(): void { Panels.toggle("oracle", "clips"); }
+    }
+    // clipboard archive starts recording with the shell, not on first use
+    readonly property int clips: Clipboard.entries.length
+    IpcHandler {
+        target: "controlcenter"      // kept for existing keybinds
+        function toggle(): void { Panels.toggle("console"); }
     }
 
-    // `qs ipc call controlcenter toggle` opens the control center on the focused monitor
     IpcHandler {
-        target: "controlcenter"
-        function toggle(): void {
-            const name = Hyprland.focusedMonitor?.name;
-            for (const b of bars.instances)
-                if (b.screen.name === name) b.togglePanel();
-        }
+        target: "daypanel"           // kept for compatibility
+        function toggle(): void { Panels.toggle("almanac"); }
     }
 }

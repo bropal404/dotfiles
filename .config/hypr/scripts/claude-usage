@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Claude plan usage for the Today panel, from Claude Code's own `/usage` report.
+Runs no model request (0 turns, no cost) and never touches the login token itself.
+Prints the cached result at once, then a fresh one if it is over 5 minutes old."""
+import glob, json, os, re, shutil, subprocess, time
+from pathlib import Path
+
+CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "dune/claude.json"
+MAX_AGE = 5 * 60
+
+
+def binary():
+    """the `claude` on PATH, else the newest copy bundled with the Zed agent"""
+    if found := shutil.which("claude"):
+        return found
+    home = str(Path.home())
+    copies = [home + "/.local/bin/claude", home + "/.claude/local/claude",
+              *glob.glob(home + "/.local/share/zed/external_agents/registry/claude-acp/*/claude")]
+    copies = [c for c in copies if os.access(c, os.X_OK)]
+    return max(copies, key=os.path.getmtime) if copies else None
+
+
+def label(name):
+    if name == "session":
+        return "Session"
+    m = re.fullmatch(r"week \((.+)\)", name)
+    return "Week" if m and m[1] == "all models" else f"Week · {m[1]}" if m else name.capitalize()
+
+
+def parse(report):
+    limits = [{"label": label(m[1]), "used": int(m[2]), "resets": re.sub(r"\s*\([^)]*\)$", "", m[3] or "")}
+              for m in re.finditer(r"^Current (.+?): (\d+)% used(?: · resets (.+))?$", report, re.M)]
+    day = re.search(r"^Last 24h · (.+)$", report, re.M)
+    return limits, day[1] if day else ""
+
+
+def fetch(exe):
+    work = CACHE.parent / "claude-cwd"   # empty directory: no project hooks or instructions
+    work.mkdir(parents=True, exist_ok=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}
+    out = subprocess.run(
+        [exe, "-p", "/usage", "--output-format", "json", "--no-session-persistence",
+         "--strict-mcp-config", "--setting-sources", ""],
+        cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=45)
+    return parse(json.loads(out.stdout)["result"])
+
+
+def emit(data):
+    print(json.dumps(data), flush=True)
+
+
+def main():
+    try:
+        cached = json.loads(CACHE.read_text())
+    except (OSError, ValueError):
+        cached = None
+    if cached:
+        emit(cached)
+        if time.time() - cached["fetched"] < MAX_AGE:
+            return
+    exe = binary()
+    if not exe:
+        return emit({"limits": [], "error": "Claude Code isn't installed"})
+    try:
+        limits, day = fetch(exe)
+        if not limits:
+            raise ValueError("no limits in report")
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        return emit({**(cached or {"limits": []}), "error": "Couldn't read Claude usage"})
+    data = {"limits": limits, "day": day, "error": "", "fetched": time.time()}
+    CACHE.write_text(json.dumps(data))
+    emit(data)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,51 @@
+#!/bin/sh
+# power-snapshot NAME — dump power-relevant state to ~/.local/state/power/NAME.txt (read-only, no root).
+# Run once when the draw is good and once when it is bad, then diff the two files.
+dir="$HOME/.local/state/power"
+mkdir -p "$dir" || exit 1
+out="$dir/${1:-$(date +%Y%m%d-%H%M%S)}.txt"
+
+show() { for f in "$@"; do [ -r "$f" ] && printf '%s: %s\n' "$f" "$(tr '\n' ' ' < "$f" 2>/dev/null)"; done; }
+irqs() { awk 'NR>1 { s=0; for (i=2; i<=NF && $i ~ /^[0-9]+$/; i++) s+=$i; n=$1; for (; i<=NF; i++) n=n " " $i; print s "\t" n }' /proc/interrupts; }
+idle() { for s in /sys/devices/system/cpu/cpu*/cpuidle/state*; do echo "$(cat "$s/name") $(cat "$s/time")"; done |
+    awk '{ t[$1]+=$2 } END { for (n in t) print n, t[n] }' | sort; }
+
+{
+    echo "## battery"; date; show /sys/class/power_supply/BAT0/power_now /sys/class/power_supply/BAT0/energy_now
+    for h in /sys/class/hwmon/hwmon*; do [ "$(cat "$h/name")" = amdgpu ] && show "$h"/power1_*; done
+
+    echo "## cpu / platform"
+    show /sys/firmware/acpi/platform_profile /sys/devices/system/cpu/cpufreq/boost \
+        /sys/devices/system/cpu/cpufreq/policy*/energy_performance_preference \
+        /sys/devices/system/cpu/cpufreq/policy*/scaling_max_freq /sys/module/pcie_aspm/parameters/policy
+
+    echo "## gpu / display"
+    d=/sys/class/drm/card1/device
+    show $d/power_dpm_force_performance_level $d/pp_dpm_*clk $d/gpu_busy_percent \
+        /sys/class/drm/card1-*/status /sys/class/drm/card1-*/amdgpu/panel_power_savings \
+        /sys/class/backlight/*/actual_brightness
+    hyprctl monitors | grep -E 'Monitor|@.* at |vrr|dpms'
+
+    echo "## pci"
+    for p in /sys/bus/pci/devices/*; do
+        echo "$p"; show "$p/power/control" "$p/power/runtime_status" "$p/power_state" "$p"/link/*
+    done
+    echo "## usb"
+    for u in /sys/bus/usb/devices/*; do
+        [ -r "$u/product" ] && { echo "$u"; show "$u/product" "$u/power/control" "$u/power/runtime_status"; }
+    done
+    echo "## wifi / audio"
+    for n in /sys/class/net/wl*; do iw dev "${n##*/}" get power_save; done
+    show /sys/module/snd_hda_intel/parameters/power_save /proc/asound/card*/pcm*/sub*/status
+
+    echo "## interrupts per second and idle-state share over 10 s"
+    a=$(mktemp); b=$(mktemp); c=$(mktemp); e=$(mktemp)
+    irqs > "$a"; idle > "$c"; sleep 10; irqs > "$b"; idle > "$e"
+    awk -F'\t' 'NR==FNR { x[$2]=$1; next } ($1-x[$2])/10 >= 5 { printf "%d/s %s\n", ($1-x[$2])/10, $2 }' "$a" "$b" | sort -rn
+    awk -v cpus="$(nproc)" 'NR==FNR { x[$1]=$2; next } { printf "%s %.1f%%\n", $1, ($2-x[$1])/(cpus*100000) }' "$c" "$e"
+    rm -f "$a" "$b" "$c" "$e"
+
+    echo "## busiest processes"
+    top -b -d 5 -n 2 -w 160 | awk '/^top -/ { n++ } n==2' | sed -n 7,22p
+} > "$out" 2>&1
+echo "$out"
