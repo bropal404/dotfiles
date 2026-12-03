@@ -20,6 +20,13 @@ PanelFrame {
     }
     property var collapsed: ({})
     function toggleGroup(a) { const c = Object.assign({}, collapsed); c[a] = !c[a]; collapsed = c; }
+    // clear all: every slip sweeps out in a wave, then the log is emptied
+    property bool sweeping: false
+    function clearAll() {
+        if (!Theme.motion) { Notifs.clearAll(); return; }
+        sweeping = true; sweepDone.restart();
+    }
+    Timer { id: sweepDone; interval: 820; onTriggered: { Notifs.clearAll(); win.sweeping = false; } }
     function toggleDnd() { Notifs.dnd = !Notifs.dnd; Toast.state(Notifs.dnd ? "󰂛" : "󰂚", "Do Not Disturb", Notifs.dnd); }
 
     Item {
@@ -34,12 +41,18 @@ PanelFrame {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 spacing: 6
                 Key { sign: "dnd"; text: "Quiet"; active: Notifs.dnd; tint: Theme.signal; onClicked: win.toggleDnd() }
-                Key { text: "Clear all"; enabled: Notifs.count > 0; onClicked: Notifs.clearAll() }
+                Key { text: "Clear all"; enabled: Notifs.count > 0; onClicked: win.clearAll() }
             }
         }
         Section { x: 16; y: 46; width: parent.width - 32; title: Notifs.count + (Notifs.count === 1 ? " message" : " messages") }
 
-        Label { visible: Notifs.count === 0; anchors.horizontalCenter: parent.horizontalCenter; y: 94; role: "tag"; text: "the channel is quiet" }
+        Label {
+            anchors.horizontalCenter: parent.horizontalCenter; y: 94 + (Notifs.count === 0 ? 0 : 8)
+            opacity: Notifs.count === 0 ? 1 : 0
+            Behavior on opacity { enabled: Theme.motion; NumberAnimation { duration: Theme.durMedium; easing.type: Easing.OutCubic } }
+            Behavior on y { enabled: Theme.motion; NumberAnimation { duration: Theme.durMedium; easing.type: Easing.OutExpo } }
+            role: "tag"; text: "the channel is quiet"
+        }
 
         Flickable {
             anchors { fill: parent; topMargin: 68; leftMargin: 10; rightMargin: 10; bottomMargin: 12 }
@@ -61,27 +74,71 @@ PanelFrame {
                         width: list.width
                         readonly property var items: Notifs.list.filter(n => (n.appName || "system") === modelData).reverse()
                         readonly property bool shut: win.collapsed[modelData] ?? false
+                        property bool sweeping: false
+                        function clear() {
+                            if (shut || !Theme.motion) { for (const n of items.slice()) n.dismiss(); return; }
+                            sweeping = true; unsweep.restart();
+                        }
+                        Timer { id: unsweep; interval: 1200; onTriggered: group.sweeping = false }
                         Column {
                             width: group.width
                             Item {
                                 width: parent.width; height: 26
                                 MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.toggleGroup(group.modelData) }
-                                Glyph { x: 14; width: 14; anchors.verticalCenter: parent.verticalCenter; text: group.shut ? "󰅂" : "󰅀"; size: 12 }
+                                Glyph { x: 14; width: 14; anchors.verticalCenter: parent.verticalCenter; text: "󰅀"; size: 12
+                                    rotation: group.shut ? -90 : 0
+                                    Behavior on rotation { enabled: Theme.motion; SpringAnimation { spring: 5; damping: 0.32; epsilon: 0.05 } } }
                                 Label { x: 52; anchors.verticalCenter: parent.verticalCenter; role: "caps"; color: Theme.ivory; text: group.modelData + "  ·  " + group.items.length }
-                                Key { anchors { right: parent.right; verticalCenter: parent.verticalCenter } framed: false; implicitHeight: 22; text: "Clear"; onClicked: { for (const n of group.items.slice()) n.dismiss(); } }
+                                Key { anchors { right: parent.right; verticalCenter: parent.verticalCenter } framed: false; implicitHeight: 22; text: "Clear"; onClicked: group.clear() }
                             }
                             Repeater {
                                 model: ScriptModel { values: group.shut ? [] : group.items }
                                 delegate: Item {
                                     id: entry
                                     required property var modelData
+                                    required property int index
                                     width: group.width
-                                    height: slip.implicitHeight
+                                    // the slot opens as the slip arrives and closes after it leaves
+                                    property real fold: Theme.motion ? 0 : 1
+                                    property bool leaving: false
+                                    height: slip.implicitHeight * fold
+                                    clip: true
+                                    opacity: 0
+                                    transform: Translate { id: shift; x: Theme.motion ? 24 : 0 }
+                                    Component.onCompleted: { if (Theme.motion) enter.start(); else opacity = 1; }
+                                    SequentialAnimation {
+                                        id: enter
+                                        PauseAnimation { duration: Math.min(entry.index, 8) * 30 }
+                                        ParallelAnimation {
+                                            NumberAnimation { target: entry; property: "fold"; to: 1; duration: 260; easing.type: Easing.OutCubic }
+                                            NumberAnimation { target: entry; property: "opacity"; to: 1; duration: 260; easing.type: Easing.OutCubic }
+                                            NumberAnimation { target: shift; property: "x"; to: 0; duration: 480; easing.type: Easing.OutExpo }
+                                        }
+                                    }
+                                    function out(done, delay) {
+                                        if (leaving) return;
+                                        if (!Theme.motion) { done(); return; }
+                                        leaving = true; enter.stop(); exit.done = done; exitDelay.duration = delay ?? 0; exit.start();
+                                    }
+                                    SequentialAnimation {
+                                        id: exit
+                                        property var done: null
+                                        PauseAnimation { id: exitDelay }
+                                        ParallelAnimation {
+                                            NumberAnimation { target: shift; property: "x"; to: entry.width * 0.5; duration: 240; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeAccel }
+                                            NumberAnimation { target: entry; property: "opacity"; to: 0; duration: 200 }
+                                        }
+                                        NumberAnimation { target: entry; property: "fold"; to: 0; duration: 200; easing.type: Easing.InOutCubic }
+                                        ScriptAction { script: exit.done?.() }
+                                    }
+                                    // group / panel clear: a wave from the top
+                                    readonly property bool swept: group.sweeping || win.sweeping
+                                    onSweptChanged: if (swept) { const n = modelData; out(() => { if (!win.sweeping) n.dismiss(); }, Math.min(index, 10) * 35); }
                                     // time rail
                                     Rectangle { x: 41; width: 1; height: parent.height; color: Theme.rule }
                                     Rectangle { x: 37; y: 14; width: 9; height: 1; color: Theme.amber }
                                     Label { x: 0; y: 8; width: 34; horizontalAlignment: Text.AlignRight; role: "data"; font.pixelSize: 10; color: Theme.dust; text: slip.received ? Qt.formatTime(slip.received, "HH:mm") : "" }
-                                    NoteSlip { id: slip; x: 44; width: parent.width - 44; notif: entry.modelData; showApp: false; onActivated: Panels.close() }
+                                    NoteSlip { id: slip; x: 44; width: parent.width - 44; notif: entry.modelData; showApp: false; leave: done => entry.out(done); onActivated: Panels.close() }
                                 }
                             }
                         }

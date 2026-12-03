@@ -24,6 +24,8 @@ Item {
     property real sweep: 1
     function part(from, length) { return Math.max(0, Math.min(1, (sweep - from) / length)); }
     Component.onCompleted: if (Theme.motion) intro.start()
+    // winds up again when it comes back from the month view
+    onVisibleChanged: if (visible && Theme.motion && !intro.running) intro.restart()
     SequentialAnimation {
         id: intro
         PropertyAction { target: d; property: "sweep"; value: 0 }
@@ -138,7 +140,7 @@ Item {
             color: "transparent"; border.width: 1; border.color: Theme.amber
             opacity: 0
             SequentialAnimation {
-                running: Theme.motion && d.sweep === 1; loops: Animation.Infinite
+                running: Theme.motion && d.visible && d.sweep === 1; loops: Animation.Infinite
                 onStopped: ripple.opacity = 0
                 ParallelAnimation {
                     NumberAnimation { target: ripple; property: "scale"; from: 1; to: 3; duration: 1500; easing.type: Easing.OutCubic }

@@ -33,12 +33,32 @@ ListView {
         readonly property bool past: !e.allDay && e.end <= l.now.getTime()
         width: ListView.view.width
         height: (headed ? 24 : 0) + 40
+        // first screenful slides in one after another
+        opacity: Theme.motion ? 0 : 1
+        transform: Translate { id: rise; x: Theme.motion ? 18 : 0 }
+        Component.onCompleted: if (Theme.motion) enter.start()
+        SequentialAnimation {
+            id: enter
+            PauseAnimation { duration: 200 + Math.min(row.index, 10) * 45 }
+            ParallelAnimation {
+                NumberAnimation { target: row; property: "opacity"; to: 1; duration: 260; easing.type: Easing.OutCubic }
+                NumberAnimation { target: rise; property: "x"; to: 0; duration: 520; easing.type: Easing.OutExpo }
+            }
+        }
         Section { visible: row.headed; width: parent.width; height: 22; title: row.modelData.day }
         Item {
             y: row.headed ? 24 : 0; width: parent.width; height: 40
             opacity: row.past ? 0.45 : 1
             Rectangle { anchors.fill: parent; color: row.live ? Theme.alpha(Theme.amber, 0.18) : Theme.slate }
-            Rectangle { width: 3; height: parent.height; color: row.live ? Theme.amber : Theme.brass }
+            Rectangle {
+                width: 3; height: parent.height; color: row.live ? Theme.amber : Theme.brass
+                // the event happening now glows
+                SequentialAnimation on opacity {
+                    running: row.live && Theme.motion; loops: Animation.Infinite
+                    NumberAnimation { to: 0.35; duration: 1100; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1; duration: 1100; easing.type: Easing.InOutSine }
+                }
+            }
             Column {
                 x: 14; width: 52; anchors.verticalCenter: parent.verticalCenter
                 // an event that began on an earlier day shows no start time here

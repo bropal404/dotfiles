@@ -15,7 +15,30 @@ Item {
     readonly property bool hovered: ma.containsMouse
     readonly property bool pressed: ma.pressed
     signal clicked(var mouse)
-    opacity: enabled ? 1 : 0.35
+    property bool pop: false                 // pop in with a springy overshoot when created
+    property int popDelay: 0
+    property bool spin: false                // spin the glyph (busy)
+    opacity: (enabled ? 1 : 0.35) * popOpacity
+    // press squishes, release springs back with a little wobble
+    property real pressScale: ma.pressed ? 0.88 : 1
+    Behavior on pressScale { enabled: Theme.motion; SpringAnimation { spring: 6; damping: 0.24; epsilon: 0.0005 } }
+    property real popScale: pop && Theme.motion ? 0.6 : 1
+    property real popOpacity: pop && Theme.motion ? 0 : 1
+    // turning active gives a small springy bump
+    property real bump: 1
+    Behavior on bump { enabled: Theme.motion; SpringAnimation { spring: 7; damping: 0.25; epsilon: 0.0005 } }
+    onActiveChanged: if (active && Theme.motion) { bump = 1.1; bumpBack.restart(); }
+    Timer { id: bumpBack; interval: 60; onTriggered: k.bump = 1 }
+    scale: pressScale * popScale * bump
+    Component.onCompleted: if (pop && Theme.motion) popIn.start()
+    SequentialAnimation {
+        id: popIn
+        PauseAnimation { duration: 70 + k.popDelay }
+        ParallelAnimation {
+            NumberAnimation { target: k; property: "popScale"; to: 1; duration: 520; easing.type: Easing.OutBack; easing.overshoot: 2 }
+            NumberAnimation { target: k; property: "popOpacity"; to: 1; duration: 200; easing.type: Easing.OutCubic }
+        }
+    }
 
     implicitWidth: Math.max(28, row.implicitWidth + (text ? 20 : 12))
     implicitHeight: 28
@@ -30,8 +53,7 @@ Item {
     Row {
         id: row
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: k.pressed ? 1 : 0
-        spacing: 6
+                spacing: 6
         Sign {
             visible: k.sign !== ""
             anchors.verticalCenter: parent.verticalCenter
@@ -43,6 +65,11 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: k.glyph; size: 14
             color: k.active ? k.tint : k.hovered ? Theme.ivory : Theme.limestone
+            RotationAnimation on rotation {
+                running: k.spin && Theme.motion; loops: Animation.Infinite
+                from: 0; to: 360; duration: 900
+                onRunningChanged: if (!running) parent.rotation = 0
+            }
         }
         Label {
             visible: k.text !== ""

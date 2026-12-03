@@ -17,7 +17,11 @@ Item {
         seq.restart();
     }
     Component.onCompleted: if (on) play()
-    onOnChanged: if (on) play()
+    // turning `on` off resets it, so the entrance can replay (overlays that stay loaded)
+    onOnChanged: {
+        if (on) play();
+        else if (Theme.motion) { seq.stop(); opacity = 0; tr.y = r.travel; }
+    }
 
     SequentialAnimation {
         id: seq

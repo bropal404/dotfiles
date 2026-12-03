@@ -13,6 +13,8 @@ Item {
     property bool showApp: true
     signal closed()
     signal activated()
+    // the holder can play an exit before the notification is dismissed
+    property var leave: done => done()
 
     readonly property bool critical: notif?.urgency === NotificationUrgency.Critical
     readonly property var received: Notifs.times[notif?.id] ?? null
@@ -27,14 +29,15 @@ Item {
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
         onClicked: m => {
-            if (m.button === Qt.MiddleButton) { n.notif.dismiss(); return; }
+            if (m.button === Qt.MiddleButton) { const x = n.notif; n.leave(() => x.dismiss()); return; }
             n.activated();
             Notifs.activate(n.notif);
             n.closed();
         }
     }
 
-    Rectangle { anchors.fill: parent; visible: !n.popup; color: ma.containsMouse ? Theme.slate : "transparent" }
+    Rectangle { anchors.fill: parent; visible: !n.popup; color: Theme.slate; opacity: ma.containsMouse ? 1 : 0
+        Behavior on opacity { enabled: Theme.motion; NumberAnimation { duration: Theme.durShort } } }
 
     Item {
         id: pic
@@ -80,8 +83,14 @@ Item {
     Item {
         anchors { right: parent.right; top: parent.top; rightMargin: 4; topMargin: 4 }
         width: 20; height: 20
-        visible: ma.containsMouse || xm.containsMouse
-        Glyph { anchors.centerIn: parent; text: "󰅖"; size: 12; color: xm.containsMouse ? Theme.alarm : Theme.dust }
-        MouseArea { id: xm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: n.notif.dismiss() }
+        readonly property bool on: ma.containsMouse || xm.containsMouse
+        opacity: on ? 1 : 0
+        scale: on ? (xm.pressed ? 0.8 : 1) : 0.6
+        Behavior on opacity { enabled: Theme.motion; NumberAnimation { duration: 140 } }
+        Behavior on scale { enabled: Theme.motion; SpringAnimation { spring: 6; damping: 0.3; epsilon: 0.001 } }
+        Glyph { anchors.centerIn: parent; rotation: xm.containsMouse ? 90 : 0; text: "󰅖"; size: 12; color: xm.containsMouse ? Theme.alarm : Theme.dust
+            Behavior on rotation { enabled: Theme.motion; NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+            Behavior on color { enabled: Theme.motion; ColorAnimation { duration: 140 } } }
+        MouseArea { id: xm; anchors.fill: parent; enabled: parent.on; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { const x = n.notif; n.leave(() => x.dismiss()); } }
     }
 }

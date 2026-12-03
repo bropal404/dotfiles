@@ -59,14 +59,18 @@ PanelWindow {
     }
 
     // ── lifecycle ──
-    Component.onCompleted: { Panels.frames[name] = frame; if (want) appear(); }
+    // a fresh window spends its first frames being built and mapped: start the slide only once it
+    // is on screen, or the opening's fastest part plays in two or three dropped frames
+    Component.onCompleted: { Panels.frames[name] = frame; if (want) firstFrame.start(); }
+    property bool mapped: false
+    Timer { id: firstFrame; interval: 48; onTriggered: { frame.mapped = true; if (frame.want) frame.appear(); } }
     Component.onDestruction: if (Panels.frames[name] === frame) delete Panels.frames[name]
     onWantChanged: {
         leaving = !want;
-        if (want) appear();
+        if (want) { if (mapped) appear(); else firstFrame.start(); }
         else if (!Theme.motion) { shutter = 0; Panels.release(name); }
         else if (Panels.siblings(name, Panels.current)) { openAnim.stop(); handOver.restart(); }
-        else { openAnim.stop(); closeAnim.restart(); }
+        else { openAnim.stop(); closeAnim.begin(); }
     }
     function appear() {
         const old = Panels.siblings(Panels.previous, name) ? Panels.frames[Panels.previous] : null;
@@ -83,17 +87,27 @@ PanelWindow {
     }
     NumberAnimation {
         id: openAnim; target: frame; property: "shutter"; to: 1
-        duration: frame.morph ? Theme.durMedium : Theme.durShutter
-        easing.type: Easing.BezierSpline; easing.bezierCurve: frame.morph ? Theme.easeMorph : Theme.easeDecel
+        duration: frame.morph ? Theme.durMedium : Theme.durShutter + 80
+        // a long, soft glide (ease-out quint), like an iOS sheet; the bounce lives in the buttons
+        easing.type: Easing.BezierSpline; easing.bezierCurve: frame.morph ? Theme.easeMorph : [0.22, 1, 0.36, 1, 1, 1]
     }
-    NumberAnimation {
-        id: closeAnim; target: frame; property: "shutter"; to: 0
-        duration: Theme.durClose; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeAccel
-        onFinished: Panels.release(frame.name)
+    // Frame-driven, not clock-driven: the first frame after closing often arrives late (the surface
+    // was idle), and a timed animation would then skip its first third in one jump. Each frame here
+    // advances at most one 60 Hz step, so a late start just waits instead of snapping.
+    FrameAnimation {
+        id: closeAnim
+        property real p: 0
+        property real from: 1
+        function begin() { p = 0; from = frame.shutter; restart(); }
+        onTriggered: {
+            p = Math.min(1, p + Math.min(frameTime, 1 / 60) * 1000 / (Theme.durClose + 40));
+            frame.shutter = from * (1 - (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2));   // ease in-out cubic
+            if (p >= 1) { stop(); Panels.release(frame.name); }
+        }
     }
 
     // ── motion: the body travels a short way in from the attached edge while fading, or morphs ──
-    readonly property real travel: morph ? 0 : 56 * (1 - shutter)
+    readonly property real travel: morph ? 0 : 28 * (1 - shutter)
     Item {
         id: clipper
         anchors.fill: parent
@@ -104,6 +118,11 @@ PanelWindow {
             width: frame.pinned ? inner.implicitWidth : parent.width
             height: frame.pinned ? inner.implicitHeight : parent.height
             opacity: frame.fade * (frame.morph ? 1 : Math.min(1, frame.shutter * 1.6))
+            // grows out of the corner it is attached to (94 % -> 100 %)
+            scale: frame.morph ? 1 : 0.94 + 0.06 * frame.shutter
+            transformOrigin: frame.edge === "top" ? (frame.origin === "right" ? Item.TopRight : Item.Top)
+                           : frame.edge === "none" ? Item.Center
+                           : frame.origin === "right" ? Item.BottomRight : Item.Bottom
             x: (frame.origin === "right" ? parent.width - width : (parent.width - width) / 2)
                 + (frame.edge === "right" ? frame.travel : frame.edge === "left" ? -frame.travel : 0)
             y: parent.height - height + (frame.edge === "bottom" ? frame.travel : frame.edge === "top" ? -frame.travel : 0)

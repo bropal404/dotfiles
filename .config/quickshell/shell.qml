@@ -98,6 +98,24 @@ ShellRoot {
         }
     }
 
+    // external display mode / position / scale (SUPER+CTRL+P, auto on hotplug):
+    // `qs ipc call displays toggle|open|close`
+    Variants {
+        id: displays
+        model: Quickshell.screens
+        Displays {}
+    }
+    IpcHandler {
+        target: "displays"
+        function toggle(): void { _focused()?.toggle(); }
+        function open(): void { _focused()?.open(); }
+        function close(): void { for (const d of displays.instances) d.close(); }
+        function _focused(): var {
+            const mon = Hyprland.focusedMonitor?.name;
+            return displays.instances.find(d => d.screen.name === mon) ?? null;
+        }
+    }
+
     // centre space: grows out of the bar above the clock
     Variants {
         model: Quickshell.screens

@@ -34,6 +34,9 @@ PanelWindow {
     function focusWindow(t) {
         Quickshell.execDetached(["hyprctl", "eval", 'FloatFocus("0x' + t.address.replace(/^0x/, "") + '")']);
     }
+    function recascade() {
+        if (workspace) Quickshell.execDetached(["hyprctl", "eval", "Recascade(" + workspace.id + ")"]);
+    }
     function tile() {
         if (workspace) Quickshell.execDetached(["hyprctl", "eval", "ToggleFloatWorkspace(false, " + workspace.id + ")"]);
     }
@@ -134,8 +137,23 @@ PanelWindow {
                 }
             }
 
-            // back to tiling
             Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 28; height: 1; color: Theme.rule }
+
+            // fan the windows out again
+            Item {
+                width: 44; height: 44
+                Chamfer { anchors.fill: parent; cut: 6; visible: cascadeMouse.containsMouse; fill: Theme.slate; stroke: Theme.amber }
+                Sign { anchors.centerIn: parent; anchors.verticalCenterOffset: cascadeMouse.pressed ? 1 : 0; kind: "cascade"; size: 20; color: cascadeMouse.containsMouse ? Theme.amber : Theme.limestone }
+                MouseArea {
+                    id: cascadeMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: dock.recascade()
+                }
+            }
+
+            // back to tiling
             Item {
                 width: 44; height: 44
                 Chamfer { anchors.fill: parent; cut: 6; visible: tileMouse.containsMouse; fill: Theme.slate; stroke: Theme.amber }

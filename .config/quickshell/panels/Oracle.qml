@@ -19,6 +19,9 @@ PanelFrame {
     property int current: 0
     property var expanded: null          // app whose desktop actions are listed
     property string hint: ""
+    // the first rows cascade in only while the panel is opening, not on every keystroke
+    property bool fresh: Theme.motion
+    Timer { running: win.fresh; interval: 700; onTriggered: win.fresh = false }
 
     readonly property string mode: query.startsWith("=") ? "calc" : query.startsWith(">") ? "run" : query.startsWith(":") ? "actions"
         : query.startsWith("w ") ? "windows" : query.startsWith("v ") ? "clips" : "all"
@@ -153,7 +156,11 @@ PanelFrame {
                 }
                 Label { visible: input.text === ""; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 15; color: Theme.dust; text: "Seek an app, or speak a command" }
             }
-            Label { id: tag; anchors { right: parent.right; verticalCenter: parent.verticalCenter } role: "tag"; color: Theme.amber; text: win.mode === "all" ? "" : win.mode }
+            Label {
+                id: tag; anchors { right: parent.right; verticalCenter: parent.verticalCenter } role: "tag"; color: Theme.amber; text: win.mode === "all" ? "" : win.mode
+                onTextChanged: if (text !== "" && Theme.motion) tagPop.restart()
+                NumberAnimation { id: tagPop; target: tag; property: "scale"; from: 0.5; to: 1; duration: 420; easing.type: Easing.OutBack; easing.overshoot: 2.2 }
+            }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rule }
             Rectangle { anchors.bottom: parent.bottom; height: 1; width: win.shutter * parent.width; color: Theme.brass }
         }
@@ -174,8 +181,27 @@ PanelFrame {
                         required property var modelData
                         required property int index
                         width: pins.width / 6; height: 66
-                        Chamfer { anchors { fill: parent; margins: 3 } visible: pm.containsMouse; cut: Theme.chamferS; fill: Theme.graphite; stroke: Theme.brass }
-                        IconImage { anchors.horizontalCenter: parent.horizontalCenter; y: 10; implicitSize: 28; source: Quickshell.iconPath(pin.modelData.icon, "application-x-executable") }
+                        opacity: Theme.motion ? 0 : 1
+                        scale: Theme.motion ? 0.6 : 1
+                        Component.onCompleted: if (Theme.motion) pinIn.start()
+                        SequentialAnimation {
+                            id: pinIn
+                            PauseAnimation { duration: 90 + pin.index * 40 }
+                            ParallelAnimation {
+                                NumberAnimation { target: pin; property: "scale"; to: 1; duration: 520; easing.type: Easing.OutBack; easing.overshoot: 2 }
+                                NumberAnimation { target: pin; property: "opacity"; to: 1; duration: 200 }
+                            }
+                        }
+                        Chamfer { anchors { fill: parent; margins: 3 } opacity: pm.containsMouse ? 1 : 0; cut: Theme.chamferS; fill: Theme.graphite; stroke: Theme.brass
+                            Behavior on opacity { enabled: Theme.motion; NumberAnimation { duration: 140 } } }
+                        IconImage {
+                            anchors.horizontalCenter: parent.horizontalCenter; implicitSize: 28; source: Quickshell.iconPath(pin.modelData.icon, "application-x-executable")
+                            // hover lifts the icon
+                            y: pm.containsMouse ? 7 : 10
+                            scale: pm.pressed ? 0.9 : pm.containsMouse ? 1.12 : 1
+                            Behavior on y { enabled: Theme.motion; SpringAnimation { spring: 6; damping: 0.3; epsilon: 0.01 } }
+                            Behavior on scale { enabled: Theme.motion; SpringAnimation { spring: 6; damping: 0.28; epsilon: 0.001 } }
+                        }
                         Label { x: 4; y: 46; width: parent.width - 8; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 10; text: pin.modelData.name }
                         Label { anchors { right: parent.right; rightMargin: 8 } y: 6; role: "tag"; text: pin.index + 1 }
                         MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -191,6 +217,17 @@ PanelFrame {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: win.results
+            currentIndex: win.current
+            // one selection marker that glides from row to row
+            highlightFollowsCurrentItem: false
+            highlight: Item {
+                width: list.width; height: 38
+                visible: list.count > 0
+                y: (list.currentItem?.y ?? 0) + (list.currentItem?.headed ? 22 : 0)
+                Behavior on y { enabled: Theme.motion; SpringAnimation { spring: 7; damping: 0.45; epsilon: 0.25 } }
+                Chamfer { anchors.fill: parent; cut: Theme.chamferS; fill: Theme.graphite; stroke: Theme.alpha(Theme.brass, 0.7) }
+                Rectangle { id: mark; width: 2; height: 18; anchors.verticalCenter: parent.verticalCenter; color: Theme.amber }
+            }
             delegate: Item {
                 id: row
                 required property var modelData
@@ -199,14 +236,23 @@ PanelFrame {
                 readonly property bool headed: index === 0 || win.results[index - 1]?.section !== modelData.section
                 width: ListView.view.width
                 height: (headed ? 22 : 0) + 38
+                opacity: win.fresh && index < 12 ? 0 : 1
+                transform: Translate { id: rowShift; y: win.fresh && row.index < 12 ? 10 : 0 }
+                Component.onCompleted: if (win.fresh && index < 12) rowIn.start()
+                SequentialAnimation {
+                    id: rowIn
+                    PauseAnimation { duration: 140 + row.index * 28 }
+                    ParallelAnimation {
+                        NumberAnimation { target: row; property: "opacity"; to: 1; duration: 220; easing.type: Easing.OutCubic }
+                        NumberAnimation { target: rowShift; property: "y"; to: 0; duration: 420; easing.type: Easing.OutExpo }
+                    }
+                }
                 Section { visible: row.headed; width: parent.width; height: 20; title: row.modelData.section }
                 Item {
                     y: row.headed ? 22 : 0; width: parent.width; height: 38
-                    Chamfer { anchors.fill: parent; visible: row.sel; cut: Theme.chamferS; fill: Theme.graphite; stroke: Theme.alpha(Theme.brass, 0.7) }
-                    Rectangle { visible: row.sel; width: 2; height: 18; anchors.verticalCenter: parent.verticalCenter; color: Theme.amber }
                     IconImage { x: 12; anchors.verticalCenter: parent.verticalCenter; implicitSize: 24; visible: !row.modelData.glyph; source: visible ? Quickshell.iconPath(row.modelData.icon || "application-x-executable", "application-x-executable") : "" }
                     Glyph { x: 12; width: 24; anchors.verticalCenter: parent.verticalCenter; visible: !!row.modelData.glyph; text: row.modelData.glyph ?? ""; size: 17; color: row.sel ? Theme.amber : Theme.limestone }
-                    Label { id: ttl; x: 48; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, parent.width - 60 - tail.width); font.pixelSize: 13; color: row.sel ? Theme.ivory : Theme.limestone; textFormat: Text.PlainText; text: row.modelData.title }
+                    Label { id: ttl; x: row.sel ? 52 : 48; Behavior on x { enabled: Theme.motion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } } anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, parent.width - 60 - tail.width); font.pixelSize: 13; color: row.sel ? Theme.ivory : Theme.limestone; textFormat: Text.PlainText; text: row.modelData.title }
                     Label { anchors { left: ttl.right; leftMargin: 10; right: tail.left; rightMargin: 10; verticalCenter: parent.verticalCenter } font.pixelSize: 11; color: Theme.dust; textFormat: Text.PlainText; text: row.modelData.sub ?? "" }
                     Label { id: tail; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } role: "tag"; font.letterSpacing: 0.4; text: row.sel ? row.modelData.hint : "" }
                     MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor

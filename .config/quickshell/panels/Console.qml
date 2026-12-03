@@ -1,5 +1,6 @@
 import Quickshell
 import Quickshell.Bluetooth
+import Quickshell.Services.UPower
 import QtQuick
 import qs.services
 import qs.ui
@@ -28,7 +29,9 @@ PanelFrame {
     readonly property int btCount: Bluetooth.devices.values.filter(d => d.connected).length
     readonly property var titles: ({ "": "Console", wifi: "Wireless", bt: "Bluetooth", vpn: "Tunnels", caffeine: "Caffeine", audio: "Audio" })
 
-    Component.onCompleted: { if (page !== "") shownPage = page; Qt.callLater(() => slide.enabled = Qt.binding(() => Theme.motion)); Brightness.watching = true; Caffeine.watching = true; PowerMode.refresh(); NightLight.refresh(); Caffeine.refresh(); Brightness.refresh(); Net.refresh(); }
+    Component.onCompleted: { if (page !== "") shownPage = page; Qt.callLater(() => slide.enabled = Qt.binding(() => Theme.motion)); Brightness.watching = true; Caffeine.watching = true; refreshLater.start(); }
+    // spawning the status probes mid-slide stutters the opening: run them once it has landed
+    Timer { id: refreshLater; interval: Theme.durShutter + 60; onTriggered: { PowerMode.refresh(); NightLight.refresh(); Caffeine.refresh(); Brightness.refresh(); Net.refresh(); } }
     Component.onDestruction: { Brightness.watching = false; Caffeine.watching = false; }
 
     function run(cmd) { Panels.close(); Quickshell.execDetached(cmd); }
@@ -46,10 +49,10 @@ PanelFrame {
             Row {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 spacing: 6
-                Key { visible: win.page === ""; sign: "grid"; text: "Overview"; onClicked: Panels.open("cartograph") }
-                Key { visible: win.page === ""; sign: "gauge"; text: "Telemetry"; onClicked: Panels.open("observatory") }
-                Key { sign: "lock"; onClicked: win.run([Quickshell.env("HOME") + "/.config/hypr/scripts/lock"]) }
-                Key { sign: "power"; danger: true; onClicked: win.run(["qs", "ipc", "call", "power", "toggle"]) }
+                Key { visible: win.page === ""; sign: "grid"; text: "Overview"; pop: true; popDelay: 0; onClicked: Panels.open("cartograph") }
+                Key { visible: win.page === ""; sign: "gauge"; text: "Telemetry"; pop: true; popDelay: 30; onClicked: Panels.open("observatory") }
+                Key { sign: "lock"; pop: true; popDelay: 60; onClicked: win.run([Quickshell.env("HOME") + "/.config/hypr/scripts/lock"]) }
+                Key { sign: "power"; danger: true; pop: true; popDelay: 90; onClicked: win.run(["qs", "ipc", "call", "power", "toggle"]) }
             }
         }
 
@@ -120,6 +123,19 @@ PanelFrame {
                                 on: PowerMode.override !== "auto"; status: PowerMode.override === "auto" ? "Auto · " + (PowerMode.saving ? "battery" : "AC") : PowerMode.override === "saver" ? "Saver" : "Performance"
                                 onToggled: PowerMode.cycle()
                             }
+                            Tile {
+                                width: tiles.cell; sign: "display"; name: "Displays"
+                                on: Quickshell.screens.length > 1
+                                status: Quickshell.screens.length > 1 ? Quickshell.screens.length + " screens" : "Laptop only"
+                                onToggled: win.run(["qs", "ipc", "call", "displays", "open"])
+                            }
+                            Tile {
+                                // lock, but hold caffeine so the machine never idles to sleep (agents keep running)
+                                readonly property string dur: !UPower.onBattery ? "∞" : Battery.level > 0.5 ? "1 h" : "30 min"
+                                width: tiles.cell; glyph: "󰌾 󰐕 󰙴"; name: "Lock awake"
+                                status: "Agents run · " + dur
+                                onToggled: win.run([Quickshell.env("HOME") + "/.config/hypr/scripts/agentlock"])
+                            }
                         }
                     }
 
@@ -135,7 +151,7 @@ PanelFrame {
                             }
                             Fader {
                                 visible: Brightness.available
-                                width: parent.width; sign: "sun"; value: Brightness.value; caption: "Brightness"
+                                width: parent.width; sign: "sun"; value: Brightness.value; caption: "Brightness"; enterDelay: 70
                                 onMoved: v => Brightness.set(v); onSignClicked: Brightness.set(Brightness.value > 0.5 ? 0.2 : 0.8)
                             }
                         }

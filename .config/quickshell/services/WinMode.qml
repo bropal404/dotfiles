@@ -5,7 +5,7 @@ import Quickshell.Hyprland
 import QtQuick
 
 // Window mode of the focused workspace: master | dwindle | scrolling | float.
-// Layouts are per workspace (SetLayout in hyprland.lua); float-only comes from FloatState.
+// Layouts are per workspace (SetLayout in conf/layouts.lua); float-only comes from FloatState.
 // Only reads Hyprland while `watching` (a panel showing the buttons is open).
 Singleton {
     id: wm

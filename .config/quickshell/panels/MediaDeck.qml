@@ -17,18 +17,67 @@ Item {
 
     Timer { running: deck.player?.isPlaying ?? false; interval: 1000; repeat: true; onTriggered: deck.player.positionChanged() }
 
+    // a new track (or source): art springs in, titles slide in from the right
+    readonly property string trackKey: (player?.identity ?? "") + "|" + (player?.trackTitle ?? "") + "|" + (player?.trackArtist ?? "")
+    onTrackKeyChanged: if (Theme.motion && player) change.restart()
+    ParallelAnimation {
+        id: change
+        NumberAnimation { target: cover; property: "scale"; from: 0.7; to: 1; duration: 560; easing.type: Easing.OutBack; easing.overshoot: 1.8 }
+        NumberAnimation { target: cover; property: "opacity"; from: 0; to: 1; duration: 220 }
+        NumberAnimation { target: titles; property: "slide"; from: 14; to: 0; duration: 420; easing.type: Easing.OutExpo }
+        NumberAnimation { target: titles; property: "opacity"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
+    }
+
     Chamfer { anchors.fill: parent; fill: Theme.slate }
     Item {
+        id: cover
         x: 8; y: 8; width: 60; height: 60
+        // breathes very slightly while playing
+        transform: Scale {
+            origin.x: 30; origin.y: 30
+            property real k: 1
+            xScale: k; yScale: k
+            SequentialAnimation on k {
+                running: Theme.motion && (deck.player?.isPlaying ?? false); loops: Animation.Infinite
+                NumberAnimation { to: 1.035; duration: 1400; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 1; duration: 1400; easing.type: Easing.InOutSine }
+            }
+        }
         Rectangle { anchors.fill: parent; color: Theme.graphite; border.width: 1; border.color: Theme.rule }
         Glyph { anchors.centerIn: parent; text: "󰎈"; size: 22; color: Theme.dust; visible: art.status !== Image.Ready }
         Image { id: art; anchors { fill: parent; margins: 1 } source: deck.player?.trackArtUrl ?? ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 128 }
     }
     Column {
-        x: 78; y: 9; width: parent.width - 86
+        id: titles
+        property real slide: 0
+        x: 78 + slide; y: 9; width: parent.width - 86
         Item {
             width: parent.width; height: 14
-            Label { role: "tag"; color: Theme.verdigris; text: deck.player?.identity ?? "" }
+            Label { id: ident; role: "tag"; color: Theme.verdigris; text: deck.player?.identity ?? "" }
+            // level meter: three bars dance while playing, settle flat when paused
+            Row {
+                anchors { left: ident.right; leftMargin: 8; bottom: ident.bottom; bottomMargin: 2 }
+                spacing: 2
+                Repeater {
+                    model: 3
+                    Rectangle {
+                        required property int index
+                        readonly property bool on: Theme.motion && (deck.player?.isPlaying ?? false)
+                        anchors.bottom: parent.bottom
+                        width: 2; height: 3
+                        color: Theme.verdigris
+                        SequentialAnimation on height {
+                            running: parent.on; loops: Animation.Infinite
+                            PauseAnimation { duration: index * 90 }
+                            NumberAnimation { to: 9 - index * 2; duration: 260 + index * 70; easing.type: Easing.OutQuad }
+                            NumberAnimation { to: 3; duration: 300 + index * 50; easing.type: Easing.InQuad }
+                            NumberAnimation { to: 6 + index; duration: 220; easing.type: Easing.OutQuad }
+                            NumberAnimation { to: 2; duration: 340 - index * 40; easing.type: Easing.InQuad }
+                        }
+                        onOnChanged: if (!on) height = 3
+                    }
+                }
+            }
             Label {
                 visible: deck.players.length > 1
                 anchors.right: parent.right; role: "tag"; color: Theme.amber
@@ -57,8 +106,13 @@ Item {
             id: tape
             anchors { left: a.right; right: b.left; leftMargin: 10; rightMargin: 10 }
             height: parent.height
-            Repeater { model: 31; Rectangle { required property int index; x: Math.round(index / 30 * (tape.width - 1)); y: 6; width: 1; height: 6; color: index / 30 <= tape.parent.frac ? Theme.alpha(Theme.amber, 0.7) : Theme.rule } }
-            Rectangle { x: tape.parent.frac * (tape.width - 2); y: 2; width: 2; height: 14; color: Theme.ivory }
+            Repeater { model: 31; Rectangle { required property int index; x: Math.round(index / 30 * (tape.width - 1)); y: 6; width: 1; height: 6; color: index / 30 <= tape.parent.frac ? Theme.alpha(Theme.amber, 0.7) : Theme.rule
+                Behavior on color { enabled: Theme.motion; ColorAnimation { duration: 300 } } } }
+            Rectangle {
+                x: tape.parent.frac * (tape.width - 2); y: 2; width: 2; height: 14; color: Theme.ivory
+                // glides between the 1 s position ticks
+                Behavior on x { enabled: Theme.motion; NumberAnimation { duration: 1000 } }
+            }
             MouseArea {
                 anchors.fill: parent
                 enabled: deck.player?.canSeek ?? false

@@ -3,7 +3,7 @@ import QtQuick.Shapes
 import qs.services
 
 // The Bureau's own symbol set: thin-stroke vector glyphs on a 16-unit grid.
-//   kind:  wifi eth bt vol mic bat bell dnd vpn sun cup focus lock power gauge bolt grid
+//   kind:  wifi eth bt vol mic bat bell dnd vpn sun cup focus lock power gauge bolt grid cascade
 //   level: 0..1 (wifi bars, volume waves, battery fill)
 //   on / muted / charging tune the drawing; `accent` colours the alarm/charge parts.
 Item {
@@ -65,7 +65,9 @@ Item {
         case "power":return [arc(8, 8.6, 5.4, 35, 325) + " M 8 1.8 v 6", "", "", ""];
         case "gauge":return ["M 2 12 a 6 6 0 0 1 12 0 M 8 12 L 11 7.4", "", "", ""];
         case "bolt": return ["M 9.2 1.6 L 4 9 h 4 l -1.2 5.4 L 12 7 h -4 z", "", "", ""];
+        case "display": return ["M 2 2.8 h 12 v 8.2 h -12 z M 5.6 13.6 h 4.8 M 8 11 v 2.6", "", "", ""];
         case "grid": return ["M 2 2.5 h 12 v 11 h -12 z M 2 8 h 12 M 8 2.5 v 11", "", "", ""];
+        case "cascade": return ["M 2 2.5 h 8 v 6 h -8 z M 10 5 h 2 v 6 h -8 v -2.5 M 12 7.5 h 2 v 6 h -8 V 11", "", "", ""];
         case "exit": return ["M 9 2.5 H 3 v 11 h 6 M 7 8 h 7.5 M 11.5 5 l 3 3 l -3 3", "", "", ""];
         case "cycle":return [arc(8, 8, 5.4, 70, 360) + " M 8 0.8 L 11 2.6 L 8 4.6", "", "", ""];
         case "sigma":return ["M 12 3 H 4 l 4.4 5 L 4 13 h 8", "", "", ""];

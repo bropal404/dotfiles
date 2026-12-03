@@ -6,6 +6,7 @@ import qs.services
 Item {
     id: t
     property string sign: ""
+    property string glyph: ""        // nerd-font icon instead of a Sign
     property real level: 1
     property bool muted: false
     property string name: ""
@@ -17,8 +18,25 @@ Item {
     implicitWidth: 190; implicitHeight: 60
 
     readonly property color fg: on ? Theme.night : Theme.ivory
-    scale: ma.pressed ? 0.97 : 1
-    Behavior on scale { enabled: Theme.motion; NumberAnimation { duration: Theme.durShort; easing.type: Easing.OutCubic } }
+    // press squishes, release springs back with a little wobble
+    property real pressScale: ma.pressed ? 0.94 : 1
+    Behavior on pressScale { enabled: Theme.motion; SpringAnimation { spring: 6; damping: 0.26; epsilon: 0.0005 } }
+    // entrance: pops in with a slight overshoot, staggered row by row as the panel opens
+    property real popScale: Theme.motion ? 0.82 : 1
+    scale: pressScale * popScale
+    opacity: Theme.motion ? 0 : 1
+    Timer {
+        running: Theme.motion; interval: 70      // once the grid has laid out and the panel has started moving
+        onTriggered: { popDelay.duration = Math.round(t.y / 68) * 45 + (t.x > 10 ? 28 : 0); popIn.start(); }
+    }
+    SequentialAnimation {
+        id: popIn
+        PauseAnimation { id: popDelay }
+        ParallelAnimation {
+            NumberAnimation { target: t; property: "popScale"; to: 1; duration: 560; easing.type: Easing.OutBack; easing.overshoot: 1.5 }
+            NumberAnimation { target: t; property: "opacity"; to: 1; duration: 220; easing.type: Easing.OutCubic }
+        }
+    }
 
     Rectangle {
         anchors.fill: parent
@@ -41,14 +59,21 @@ Item {
         onClicked: m => m.button === Qt.RightButton && t.paged ? t.opened() : t.toggled()
         onPressAndHold: if (t.paged) t.opened()
     }
+    Glyph {
+        id: glyphIcon
+        visible: t.glyph !== ""
+        x: 14; anchors.verticalCenter: parent.verticalCenter
+        text: t.glyph; size: 17; color: t.fg
+    }
     Sign {
+        visible: t.glyph === ""
         x: 14; anchors.verticalCenter: parent.verticalCenter
         kind: t.sign; size: 22; level: t.level; muted: t.muted
         accent: t.on ? Theme.night : Theme.alarm
         color: t.fg
     }
     Column {
-        anchors { left: parent.left; leftMargin: 48; right: parent.right; rightMargin: t.paged ? 38 : 10; verticalCenter: parent.verticalCenter }
+        anchors { left: parent.left; leftMargin: t.glyph !== "" ? glyphIcon.implicitWidth + 26 : 48; right: parent.right; rightMargin: t.paged ? 38 : 10; verticalCenter: parent.verticalCenter }
         spacing: 2
         Label { width: parent.width; color: t.fg; font.pixelSize: 13; font.weight: Font.DemiBold; text: t.name }
         Label { width: parent.width; visible: text !== ""; color: t.on ? Theme.alpha(Theme.night, 0.75) : Theme.limestone; font.pixelSize: 11; text: t.status }
