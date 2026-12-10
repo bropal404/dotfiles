@@ -14,6 +14,12 @@ and procedurally synthesised sound effects.
 |---|---|
 | ![Launcher](screenshots/launcher.png) | <img src="screenshots/quick-settings.png" alt="Quick settings" width="320"> |
 
+| Almanac: 24-hour dial, agenda, agent quota | Observatory: system instruments |
+|---|---|
+| ![Almanac](screenshots/almanac.png) | ![Observatory](screenshots/observatory.png) |
+
+![Floating-only mode with apps](screenshots/floating-apps.png)
+
 ![Power menu](screenshots/power-menu.png)
 
 ## Highlights
@@ -136,9 +142,6 @@ Source of truth: `.config/hypr/conf/` (search for `hl.bind` / `hb(`).
 | `Super+Y` / `Super+Shift+P` / `Hyper+Y` | pin window to all workspaces (floats it first) |
 | `Super+Shift+V` / `B` / `N` | float and size window to 900×500 / 1200×700 / 1600×900 |
 | `Super+Space` | toggle current workspace between tiling and **floating-only** (see below) |
-| `Super+Ctrl+Space` | toggle **Stage Manager** mode: one stage on screen, the rest parked in a strip on the left |
-| `Super+Ctrl+Shift+Space` | peel the focused window off into its own stage |
-| `Super+Ctrl+Tab` | cycle stages |
 | `Super+Arrows` | focus left / right / up / down |
 | `Super+Ctrl+Arrows` / `Hyper+Arrows` | move window in that direction |
 | `Super+Ctrl+Shift+Arrows` / `H J K L` | resize window by 30 px |
@@ -215,7 +218,7 @@ Workspaces 1–10 are dynamic (not tied to a monitor or app).
 | `Super+Shift+M` | send workspace to next monitor |
 | `Super+Alt+S` | swap workspaces between the two monitors |
 | 3-finger swipe left / right | switch workspace |
-| 3-finger swipe up / down | roll the stack (master layout) / rotate the cascade (float mode) / cycle stages (stage mode) |
+| 3-finger swipe up / down | roll the stack (master layout) / rotate the cascade (float mode) |
 | `Super` + 3-finger swipe | resize window |
 | `Hyper` + 3-finger swipe | move window |
 | 3-finger pinch | toggle fullscreen |
