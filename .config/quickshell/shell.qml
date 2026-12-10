@@ -50,7 +50,6 @@ ShellRoot {
     IpcHandler {
         target: "intro"
         function play(): void {
-            Sfx.play("horn", 0.75);
             for (const i of intros.instances) i.play();
         }
     }
@@ -62,7 +61,6 @@ ShellRoot {
         function enable(): void { for (const s of storms.instances) s.enabled = true; }
         function disable(): void { for (const s of storms.instances) s.enabled = false; }
         function gust(): void {
-            Sfx.play("wind", 0.6);
             for (const s of storms.instances) { s.gust = true; }
             gustEnd.restart();
         }
@@ -137,6 +135,12 @@ ShellRoot {
     Variants {
         model: Quickshell.screens
         FloatDock {}
+    }
+
+    // Stage Manager strip (SUPER+CTRL+SPACE, conf/stage.lua)
+    Variants {
+        model: Quickshell.screens
+        StageStrip {}
     }
 
     Variants {

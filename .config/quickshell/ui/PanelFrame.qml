@@ -27,6 +27,8 @@ PanelWindow {
     readonly property Item body: inner
     property size morphFrom: Qt.size(0, 0)
     property string origin: "centre"            // centre | right
+    property real slide: 28                     // px the body travels in from `edge`
+    property bool zoom: true                    // also grows 94 % -> 100 % while opening (off: a pure drawer slide)
     readonly property bool morph: morphFrom.width > 0 || (swapping && !leaving)
     readonly property bool pinned: morph || swapping   // content keeps its own size inside the window
     property bool leaving: false
@@ -107,7 +109,7 @@ PanelWindow {
     }
 
     // ── motion: the body travels a short way in from the attached edge while fading, or morphs ──
-    readonly property real travel: morph ? 0 : 28 * (1 - shutter)
+    readonly property real travel: morph ? 0 : slide * (1 - shutter)
     Item {
         id: clipper
         anchors.fill: parent
@@ -119,7 +121,7 @@ PanelWindow {
             height: frame.pinned ? inner.implicitHeight : parent.height
             opacity: frame.fade * (frame.morph ? 1 : Math.min(1, frame.shutter * 1.6))
             // grows out of the corner it is attached to (94 % -> 100 %)
-            scale: frame.morph ? 1 : 0.94 + 0.06 * frame.shutter
+            scale: frame.morph || !frame.zoom ? 1 : 0.94 + 0.06 * frame.shutter
             transformOrigin: frame.edge === "top" ? (frame.origin === "right" ? Item.TopRight : Item.Top)
                            : frame.edge === "none" ? Item.Center
                            : frame.origin === "right" ? Item.BottomRight : Item.Bottom

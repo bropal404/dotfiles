@@ -30,7 +30,7 @@ hl.bind(mainMod .. " + W", hl.dsp.exec_cmd("qs ipc call panels toggle cartograph
 hl.bind(mainMod .. " + CTRL + V", hl.dsp.exec_cmd("qs ipc call clipboard toggle"))
 
 -- Search Finder, Lockscreen & Power Menu
-hl.bind(mainMod .. " + S", hl.dsp.exec_cmd(search))
+hl.bind("ALT + SPACE", hl.dsp.exec_cmd(search))
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd(lockScreen))
 hl.bind(mainMod .. " + X", hl.dsp.exec_cmd(exitMenu))
 hl.bind(mainMod .. " + M", hl.dsp.exec_cmd(exitMenu))

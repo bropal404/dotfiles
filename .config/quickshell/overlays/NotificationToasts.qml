@@ -13,12 +13,15 @@ PanelWindow {
     screen: modelData
     readonly property bool here: (Hyprland.focusedMonitor?.name ?? modelData.name) === modelData.name
 
-    visible: here && Notifs.popups.length > 0
+    // Fixed-size surface for the whole run: resizing a layer surface on every frame of the fold
+    // animation (and creating one per notification) was the stutter. Only the slips take clicks.
+    visible: here
+    mask: Region { item: col }
     color: "transparent"
     anchors { top: true; right: true }
     margins { top: Theme.gap; right: Theme.gap }
     implicitWidth: 380
-    implicitHeight: Math.max(1, Math.min(640, col.implicitHeight))
+    implicitHeight: 640
     exclusiveZone: 0
     WlrLayershell.namespace: "qs-notifications"
     WlrLayershell.layer: WlrLayer.Overlay

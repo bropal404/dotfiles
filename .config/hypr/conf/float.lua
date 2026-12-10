@@ -335,6 +335,7 @@ function ToggleFloatWorkspace(want, wsId) -- wsId defaults to the active workspa
         end
         toast("Workspace " .. id, "Tiling", "󰕮")
     else
+        if StageWorkspaces and StageWorkspaces[id] then StageMode(false, id) end
         floatWs[id] = true
         for _, w in ipairs(hl.get_windows({ workspace = id, floating = false })) do
             float_window(w)

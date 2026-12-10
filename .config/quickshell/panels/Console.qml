@@ -22,6 +22,9 @@ PanelFrame {
     property real depth: page === "" ? 0 : 1      // 0 main … 1 submenu
     Behavior on depth { id: slide; enabled: false; NumberAnimation { duration: Theme.durShutter; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeDecel } }
     onPageChanged: { if (page !== "") shownPage = page; view.contentY = 0; }
+    // the main page's height, measured while it is laid out: a hidden Column reports a shorter one,
+    // which made every submenu open at a different (smaller) height
+    property real mainH: 0
     readonly property real maxHeight: (screen?.height ?? 900) - Theme.barHeight - 2 * Theme.gap
 
     readonly property var adapter: Bluetooth.defaultAdapter
@@ -39,7 +42,7 @@ PanelFrame {
     Item {
         implicitWidth: 420
         // submenus keep the main page's height (long lists scroll), so the window never jumps
-        implicitHeight: Math.min(win.maxHeight, head.height + main.implicitHeight + 32)
+        implicitHeight: Math.min(win.maxHeight, head.height + (win.mainH || main.implicitHeight) + 32)
 
         Item {
             id: head
@@ -70,7 +73,9 @@ PanelFrame {
 
                 Column {
                     id: main
-                    visible: win.depth < 1
+                    // always laid out (opacity 0 while a submenu is open) so its height stays current
+                    onImplicitHeightChanged: { if (implicitHeight > 0) win.mainH = implicitHeight; }
+                    Component.onCompleted: win.mainH = implicitHeight
                     enabled: win.page === ""
                     x: -win.depth * width / 3
                     opacity: Math.max(0, 1 - win.depth * 1.8)
@@ -97,8 +102,8 @@ PanelFrame {
                             }
                             Tile {
                                 width: tiles.cell; sign: "vpn"; name: "VPN"; paged: true
-                                on: Net.vpnActive; status: Net.vpns.find(v => v.active)?.name ?? (Net.vpns.length ? "Off" : "None")
-                                onToggled: { const v = Net.vpns.find(v => v.active) ?? Net.vpns[0]; if (v) Net.toggleVpn(v); else win.page = "vpn"; }
+                                on: Net.vpnActive; status: Net.vpns.find(v => v.active)?.name ?? (Net.defaultVpn ? "Off" : "None")
+                                onToggled: { const v = Net.vpns.find(v => v.active) ?? Net.defaultVpn; if (v) Net.toggleVpn(v); else win.page = "vpn"; }
                                 onOpened: win.page = "vpn"
                             }
                             Tile {

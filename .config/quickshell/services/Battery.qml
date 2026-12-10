@@ -16,7 +16,7 @@ Singleton {
     // low-battery omen: once when crossing 15%
     property bool warned: false
     function check() {
-        if (low && !warned) { warned = true; Sfx.play("low"); }
+        if (low && !warned) warned = true;
         if (level > 0.2 || charging) warned = false;
     }
     onLowChanged: check()

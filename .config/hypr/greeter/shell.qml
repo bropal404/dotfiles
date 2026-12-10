@@ -11,7 +11,13 @@ ShellRoot {
     property string status: "THE SLEEPER MUST AWAKEN"
     property bool failed: false
     property bool busy: false
-    property string session: Quickshell.env("DUNE_GREETER_SESSION") || "start-hyprland"
+    // sessions: click one, or Tab to cycle. Hyprland is the default on every boot.
+    readonly property var sessions: [
+        { name: "HYPRLAND", command: ["start-hyprland"], env: [] },
+        { name: "PLASMA", command: ["/usr/lib/plasma-dbus-run-session-if-needed", "/usr/bin/startplasma-wayland"],
+          env: ["XDG_SESSION_TYPE=wayland", "XDG_SESSION_DESKTOP=KDE", "XDG_CURRENT_DESKTOP=KDE"] }
+    ]
+    property int session: 0
 
     readonly property color sand: "#eac5b2"
     readonly property color spice: "#d98a4e"
@@ -40,7 +46,8 @@ ShellRoot {
         }
         function onReadyToLaunch() {
             root.status = "ARRAKIS AWAITS";
-            Greetd.launch([root.session], [], true);
+            const s = root.sessions[root.session];
+            Greetd.launch(s.command, s.env, true);
         }
         function onError(error) { root.busy = false; root.failed = true; root.status = "ERROR"; }
     }
@@ -146,6 +153,7 @@ ShellRoot {
                     cursorDelegate: Item {}
                     onAccepted: if (text.length) root.submit(text)
                     onTextChanged: if (text.length) { root.failed = false; root.status = "THE SLEEPER MUST AWAKEN"; }
+                    Keys.onTabPressed: root.session = (root.session + 1) % root.sessions.length
                     Component.onCompleted: forceActiveFocus()
                 }
                 // shake on failure
@@ -157,6 +165,31 @@ ShellRoot {
                     NumberAnimation { to: 0; duration: 60 }
                 }
                 Connections { target: root; function onFailedChanged() { if (root.failed) shake.restart(); } }
+            }
+
+            // session picker
+            Row {
+                anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter; verticalCenterOffset: 142 * win.k }
+                spacing: 34 * win.k
+                Repeater {
+                    model: root.sessions
+                    Text {
+                        required property var modelData
+                        required property int index
+                        readonly property bool current: root.session === index
+                        text: (current ? "◆  " : "◇  ") + modelData.name
+                        font { family: "Lexend"; weight: Font.Light; pixelSize: 10 * win.k; letterSpacing: 5 * win.k }
+                        color: current ? root.spice : (hover.containsMouse ? root.sand : "#73eac5b2")
+                        MouseArea {
+                            id: hover
+                            anchors { fill: parent; margins: -8 }
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            enabled: !root.busy
+                            onClicked: { root.session = parent.index; pw.forceActiveFocus(); }
+                        }
+                    }
+                }
             }
 
             // lower letterbox text

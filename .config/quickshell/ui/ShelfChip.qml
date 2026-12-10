@@ -36,7 +36,10 @@ Rectangle {
     Drag.dragType: Drag.Automatic
     Drag.supportedActions: Qt.CopyAction
     Drag.proposedAction: Qt.CopyAction
-    Drag.mimeData: ({ "text/uri-list": chip.url + "\r\n" })
+    // files: a uri-list (what file managers send; browsers turn it into an upload). Links: also plain
+    // text, which is what a chat box (WhatsApp Web) takes as a drop; uri-list alone it ignores
+    Drag.mimeData: chip.local ? ({ "text/uri-list": chip.url + "\r\n" })
+                              : ({ "text/uri-list": chip.url + "\r\n", "text/plain": chip.url, "text/x-moz-url": chip.url })
     Drag.onDragFinished: { chip.Drag.active = false; Island.dragDone(); }
     Component.onDestruction: if (Drag.active) Island.dragDone()
 

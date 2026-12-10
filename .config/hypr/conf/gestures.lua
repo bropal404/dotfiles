@@ -7,16 +7,17 @@ hl.gesture({
     action    = "workspace"
 })
 
--- 3-finger swipe up / down: rotate the cascade on float workspaces, else roll the master stack
+-- 3-finger swipe up / down: rotate the cascade on float workspaces, cycle stages on stage
+-- workspaces, else roll the master stack
 hl.gesture({
     fingers   = 3,
     direction = "up",
-    action    = function() if not FloatRoll(-1) and LayoutOf() == "master" then hl.dispatch(hl.dsp.layout("rollnext")) end end,
+    action    = function() if not FloatRoll(-1) and not StageRoll(-1) and LayoutOf() == "master" then hl.dispatch(hl.dsp.layout("rollnext")) end end,
 })
 hl.gesture({
     fingers   = 3,
     direction = "down",
-    action    = function() if not FloatRoll(1) and LayoutOf() == "master" then hl.dispatch(hl.dsp.layout("rollprev")) end end,
+    action    = function() if not FloatRoll(1) and not StageRoll(1) and LayoutOf() == "master" then hl.dispatch(hl.dsp.layout("rollprev")) end end,
 })
 
 -- 3-finger pinch: toggle fullscreen on the focused window (same as SUPER+F)

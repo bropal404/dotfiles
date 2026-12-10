@@ -7,7 +7,9 @@ import qs.ui
 PanelFrame {
     id: win
     name: "dispatches"
-    edge: "bottom"
+    edge: "right"                                 // a drawer: slides in from the right edge of the screen
+    slide: 440
+    zoom: false
     anchors { right: true; bottom: true }
     margins { right: Theme.gap; bottom: Theme.gap }
     origin: "right"                               // where the morph between the two is pinned
@@ -98,22 +100,19 @@ PanelFrame {
                                     required property var modelData
                                     required property int index
                                     width: group.width
-                                    // the slot opens as the slip arrives and closes after it leaves
-                                    property real fold: Theme.motion ? 0 : 1
+                                    // simple fade: no height or position animation, so the window never has to
+                                    // follow a moving layout
                                     property bool leaving: false
-                                    height: slip.implicitHeight * fold
-                                    clip: true
-                                    opacity: 0
-                                    transform: Translate { id: shift; x: Theme.motion ? 24 : 0 }
-                                    Component.onCompleted: { if (Theme.motion) enter.start(); else opacity = 1; }
+                                    height: slip.implicitHeight
+                                    // timeline entrance: the rail draws down, the marker pops onto it, the tick
+                                    // reaches out, then the time and the slip fade in; entries follow one another
+                                    // top to bottom. Only small decorations animate: the layout never moves.
+                                    property real draw: Theme.motion ? 0 : 1
+                                    Component.onCompleted: { if (Theme.motion) enter.start(); }
                                     SequentialAnimation {
                                         id: enter
-                                        PauseAnimation { duration: Math.min(entry.index, 8) * 30 }
-                                        ParallelAnimation {
-                                            NumberAnimation { target: entry; property: "fold"; to: 1; duration: 260; easing.type: Easing.OutCubic }
-                                            NumberAnimation { target: entry; property: "opacity"; to: 1; duration: 260; easing.type: Easing.OutCubic }
-                                            NumberAnimation { target: shift; property: "x"; to: 0; duration: 480; easing.type: Easing.OutExpo }
-                                        }
+                                        PauseAnimation { duration: 150 + Math.min(entry.index, 10) * 110 }
+                                        NumberAnimation { target: entry; property: "draw"; to: 1; duration: 1000; easing.type: Easing.OutCubic }
                                     }
                                     function out(done, delay) {
                                         if (leaving) return;
@@ -124,21 +123,23 @@ PanelFrame {
                                         id: exit
                                         property var done: null
                                         PauseAnimation { id: exitDelay }
-                                        ParallelAnimation {
-                                            NumberAnimation { target: shift; property: "x"; to: entry.width * 0.5; duration: 240; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeAccel }
-                                            NumberAnimation { target: entry; property: "opacity"; to: 0; duration: 200 }
-                                        }
-                                        NumberAnimation { target: entry; property: "fold"; to: 0; duration: 200; easing.type: Easing.InOutCubic }
+                                        NumberAnimation { target: entry; property: "opacity"; to: 0; duration: 150 }
                                         ScriptAction { script: exit.done?.() }
                                     }
                                     // group / panel clear: a wave from the top
                                     readonly property bool swept: group.sweeping || win.sweeping
-                                    onSweptChanged: if (swept) { const n = modelData; out(() => { if (!win.sweeping) n.dismiss(); }, Math.min(index, 10) * 35); }
+                                    onSweptChanged: if (swept) { const n = modelData; out(() => { if (!win.sweeping) n.dismiss(); }, Math.min(index, 10) * 20); }
                                     // time rail
-                                    Rectangle { x: 41; width: 1; height: parent.height; color: Theme.rule }
-                                    Rectangle { x: 37; y: 14; width: 9; height: 1; color: Theme.amber }
-                                    Label { x: 0; y: 8; width: 34; horizontalAlignment: Text.AlignRight; role: "data"; font.pixelSize: 10; color: Theme.dust; text: slip.received ? Qt.formatTime(slip.received, "HH:mm") : "" }
-                                    NoteSlip { id: slip; x: 44; width: parent.width - 44; notif: entry.modelData; showApp: false; leave: done => entry.out(done); onActivated: Panels.close() }
+                                    Rectangle { x: 41; width: 1; height: parent.height * Math.min(1, entry.draw * 1.6); color: Theme.rule }
+                                    Rectangle { x: 37; y: 14; width: 9 * Math.max(0, Math.min(1, (entry.draw - 0.2) / 0.5)); height: 1; color: Theme.amber }
+                                    // marker diamond: pops in with a little overshoot
+                                    Rectangle {
+                                        x: 38; y: 11; width: 7; height: 7; rotation: 45; color: Theme.amber
+                                        scale: entry.draw < 0.15 ? 0 : 0.6 + 0.4 * Math.min(1, (entry.draw - 0.15) / 0.5)
+                                        opacity: Math.min(1, entry.draw * 3)
+                                    }
+                                    Label { opacity: Math.max(0, Math.min(1, (entry.draw - 0.3) / 0.5)); x: 0; y: 8; width: 34; horizontalAlignment: Text.AlignRight; role: "data"; font.pixelSize: 10; color: Theme.dust; text: slip.received ? Qt.formatTime(slip.received, "HH:mm") : "" }
+                                    NoteSlip { id: slip; opacity: Math.max(0, Math.min(1, (entry.draw - 0.35) / 0.55)); x: 44; width: parent.width - 44; notif: entry.modelData; showApp: false; leave: done => entry.out(done); onActivated: Panels.close() }
                                 }
                             }
                         }

@@ -25,6 +25,8 @@ Singleton {
     property string lastError: ""
 
     readonly property bool vpnActive: vpns.some(v => v.active)
+    // the tile's one-tap tunnel: iiit.ac.in, whatever else is configured
+    readonly property var defaultVpn: vpns.find(v => /iiit\.ac\.in/i.test(v.name)) ?? vpns[0]
     readonly property string wifiIcon: !wifiEnabled ? "󰤮"
         : ssid === "" ? "󰤯"
         : signal > 75 ? "󰤨" : signal > 50 ? "󰤥" : signal > 25 ? "󰤢" : "󰤟"

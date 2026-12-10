@@ -20,7 +20,8 @@ Singleton {
         { mode: "master", name: "Layout: Master", glyph: "󰕴", keys: "tile window", run: () => WinMode.set("master") },
         { mode: "dwindle", name: "Layout: Dwindle", glyph: "󰕰", keys: "tile window", run: () => WinMode.set("dwindle") },
         { mode: "scrolling", name: "Layout: Scrolling", glyph: "󰕭", keys: "tile window", run: () => WinMode.set("scrolling") },
-        { mode: "float", name: "Layout: Float only", glyph: "󰖲", keys: "floating window", run: () => WinMode.set("float") }
+        { mode: "float", name: "Layout: Float only", glyph: "󰖲", keys: "floating window", run: () => WinMode.set("float") },
+        { mode: "stage", name: "Layout: Stage Manager", glyph: "󰍹", keys: "stage manager", run: () => WinMode.set("stage") }
     ]
     readonly property var all: layouts.concat(capture, [
         { name: "Cartograph: all windows", glyph: "󰕰", keys: "overview workspaces switcher map", panel: "cartograph" },

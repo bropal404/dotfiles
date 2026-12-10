@@ -27,7 +27,6 @@ case "$1" in
 esac
 
 wl-copy -t image/png < "$file"
-"$HOME/.config/hypr/scripts/sfx" shift &
 
 toast="$HOME/.config/hypr/scripts/toast"
 # notify-send waits until a button is pressed or the notification is dismissed

@@ -17,6 +17,7 @@ hl.layer_rule({ name = "qs-instruments-noanim", match = { namespace = "^qs-(obse
 hl.layer_rule({ name = "qs-osd-blur", match = { namespace = "^qs-osd$" }, blur = true, ignore_alpha = 0 })
 hl.layer_rule({ name = "qs-displays-blur", match = { namespace = "^qs-displays$" }, blur = true, ignore_alpha = 0 })
 hl.layer_rule({ name = "qs-toast-blur", match = { namespace = "^qs-toast$" }, blur = true, ignore_alpha = 0 })
+hl.layer_rule({ name = "qs-stage-blur", match = { namespace = "^qs-stage$" }, blur = true, ignore_alpha = 0, no_anim = true })
 hl.layer_rule({ name = "qs-dock-blur", match = { namespace = "^qs-dock$" }, blur = true, ignore_alpha = 0, no_anim = true })
 hl.layer_rule({ name = "qs-notifications-blur", match = { namespace = "^qs-notifications$" }, blur = true, ignore_alpha = 0 })
 
@@ -24,6 +25,8 @@ hl.layer_rule({ name = "qs-notifications-blur", match = { namespace = "^qs-notif
 hl.layer_rule({ name = "rofi-blur", match = { namespace = "^rofi$" }, blur = true, ignore_alpha = 0 })
 hl.layer_rule({ name = "wofi-blur", match = { namespace = "^wofi$" }, blur = true, ignore_alpha = 0 })
 hl.layer_rule({ name = "wlogout-blur", match = { namespace = "^wlogout$" }, blur = true, ignore_alpha = 0 })
+-- slurp (screenshot area picker): its dim overlay must vanish instantly, or grim captures it mid-fade
+hl.layer_rule({ name = "slurp-noanim", match = { namespace = "^selection$" }, no_anim = true })
 hl.layer_rule({ name = "notifs-blur", match = { namespace = "^notifications$" }, blur = true, ignore_alpha = 0 })
 
 
