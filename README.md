@@ -12,7 +12,7 @@ and procedurally synthesised sound effects.
 
 | Launcher | Quick settings |
 |---|---|
-| ![Launcher](screenshots/launcher.png) | <img src="screenshots/quick-settings.png" alt="Quick settings" width="320"> |
+| <img src="screenshots/launcher.png" alt="Launcher" width="720"> | <img src="screenshots/quick-settings.png" alt="Quick settings" width="320"> |
 
 | Almanac: 24-hour dial, agenda, agent quota | Observatory: system instruments |
 |---|---|
