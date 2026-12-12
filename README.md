@@ -1,4 +1,6 @@
-# DUNE almost complete linux desktop
+# almost complete linux desktop environment
+
+> almost because you can't install it yet
 
 A Hyprland + Quickshell desktop themed after *Dune*: thin, wide-tracked type, near-square shapes,
 a dusk-navy and spice-sand palette, a slowly rotating "eclipse flare" border, slow heavy motion
