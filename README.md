@@ -1,4 +1,4 @@
-# DUNE themed Hyprland config
+# DUNE almost complete linux desktop
 
 A Hyprland + Quickshell desktop themed after *Dune*: thin, wide-tracked type, near-square shapes,
 a dusk-navy and spice-sand palette, a slowly rotating "eclipse flare" border, slow heavy motion
